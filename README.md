@@ -9,8 +9,11 @@ Own Browser, Electron ve Chromium tabanlı, odaklı ve güvenli masaüstü web t
 - Kamera/mikrofon izinlerinin ayrı kaydedilmesi
 - İndirme ilerleme, duraklatma, devam ettirme, iptal ve tamamlanma durumları
 - Çöken web renderer'ının aynı URL ile otomatik kurtarılması
+- Çöken shell renderer'ının sekme ve panel state'iyle yeniden yüklenmesi
 - Sertifika hatalarında istek bazlı kullanıcı onayı
 - Sıkılaştırılmış CSP, Electron fuses ve preload IPC allowlist'i
+- Shell navigasyonu ve pencere açma kilidi
+- Klavyeyle kullanılabilir sekmeler, focus yönetimli paneller ve Escape ile panel kapatma
 - Bozuk JSON verisini yedekleyerek çalışmaya devam eden atomik depolama
 
 ## Gereksinimler
@@ -31,9 +34,10 @@ npm start
 ```powershell
 npm test
 npm run smoke
+npm run verify:ui
 ```
 
-`npm test` URL, izin, indirme, IPC doğrulama ve depolama birim testlerini çalıştırır. `npm run smoke` gerçek Electron sürecini başlatarak shell panellerini ve renderer çökmesi sonrası kurtarmayı doğrular.
+`npm test` URL, izin, indirme, IPC doğrulama ve depolama birim testlerini çalıştırır. `npm run smoke` gerçek Electron sürecini başlatarak shell panellerini, shell/web renderer kurtarmayı ve preload izolasyonunu doğrular. `npm run verify:ui` gerçek uygulama ekranını yakalayıp viewport taşması, panel ölçüleri ve focusable kontrolleri denetler.
 
 ## Paketleme
 

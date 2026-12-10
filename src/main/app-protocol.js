@@ -14,4 +14,13 @@ function resolveRendererAsset(value) {
   return ALLOWED_ASSETS.has(fileName) ? fileName : null;
 }
 
-module.exports = { ALLOWED_ASSETS, resolveRendererAsset };
+function isAllowedShellUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'app:' && url.hostname === 'renderer' && url.pathname === '/index.html';
+  } catch {
+    return false;
+  }
+}
+
+module.exports = { ALLOWED_ASSETS, isAllowedShellUrl, resolveRendererAsset };

@@ -19,7 +19,7 @@
     </div>
 
     <nav class="tab-strip" aria-label="Sekmeler">
-      <div id="tabs" class="tabs"></div>
+      <div id="tabs" class="tabs" role="tablist" aria-label="Açık sekmeler"></div>
       <button id="new-tab" class="new-tab" title="Yeni sekme (Ctrl+T)" aria-label="Yeni sekme">＋</button>
     </nav>
 
@@ -44,7 +44,7 @@
 
   <main id="content" class="content" aria-label="Web sayfası"></main>
 
-  <aside id="panel" class="side-panel" hidden>
+  <aside id="panel" class="side-panel" hidden role="dialog" aria-modal="true" aria-labelledby="panel-title">
     <div class="panel-header">
       <div>
         <span class="eyebrow">KİŞİSEL KÜTÜPHANE</span>

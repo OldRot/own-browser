@@ -6,11 +6,12 @@ const crypto = require('node:crypto');
 const { app, BrowserWindow, ipcMain, protocol, session, shell, dialog } = require('electron');
 const { TabManager } = require('./tab-manager');
 const { BrowserHistory, BookmarkStore } = require('./storage');
-const { PermissionStore, permissionKey, permissionKeys } = require('./permissions');
+const { PermissionStore, permissionCheckAllows, permissionCheckKeys, permissionKeys, resolvePermissionOrigin } = require('./permissions');
 const { normalizeDownloadCapabilities } = require('./download-utils');
+const { DownloadRegistry } = require('./download-registry');
 const { isAllowedUrl, isSafeExternalProtocol, normalizeInput, sanitizeTitle } = require('./url-utils');
 const { optionalUrl, requireId, requireOrigin, requirePermission, requireString } = require('./ipc-validation');
-const { resolveRendererAsset } = require('./app-protocol');
+const { isAllowedShellUrl, resolveRendererAsset } = require('./app-protocol');
 
 const CONTENT_TOP = 128;
 let mainWindow;
@@ -18,8 +19,7 @@ let tabs;
 let history;
 let bookmarks;
 let permissions;
-const downloads = new Map();
-const downloadHistory = new Map();
+const downloadRegistry = new DownloadRegistry();
 const transientPermissionAllows = new WeakMap();
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 
@@ -54,15 +54,6 @@ function downloadRecord(id, item, state) {
     totalBytes: item.getTotalBytes(),
     ...normalizeDownloadCapabilities(state, item.isPaused(), item.canResume())
   };
-}
-
-function permissionOrigin(value) {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:' ? url.origin : null;
-  } catch {
-    return null;
-  }
 }
 
 function permissionLabel(permission) {
@@ -116,7 +107,7 @@ function registerAppProtocol() {
 function configureSession() {
   const contents = session.defaultSession;
   contents.setPermissionRequestHandler(async (wc, permission, callback, details) => {
-    const origin = permissionOrigin(details?.requestingUrl || details?.securityOrigin);
+    const origin = resolvePermissionOrigin(permission, details);
     if (!origin) return callback(false);
     const keys = permissionKeys(permission, details?.mediaTypes);
     const decisions = await Promise.all(keys.map((key) => permissions.get(origin, key)));
@@ -151,29 +142,26 @@ function configureSession() {
   });
   contents.setPermissionCheckHandler((wc, permission, requestingOrigin, details) => {
     if (!requestingOrigin) return false;
-    const origin = permissionOrigin(requestingOrigin);
+    const origin = resolvePermissionOrigin(permission, details, requestingOrigin);
     if (!origin) return false;
-    const key = permissionKey(permission, details?.mediaType);
+    const keys = permissionCheckKeys(permission, details?.mediaType);
     const tabAllows = transientPermissionAllows.get(wc);
-    return tabAllows?.has(`${origin}|${key}`) || permissions.getSync(origin, key) === 'allow';
+    const transientAllow = keys.some((key) => tabAllows?.has(`${origin}|${key}`));
+    const decisions = keys.map((key) => permissions.getSync(origin, key));
+    return permissionCheckAllows(decisions, details?.mediaType, transientAllow);
   });
   contents.on('will-download', (_event, item) => {
     const id = crypto.randomUUID();
-    downloads.set(id, item);
+    downloadRegistry.track(id, item);
     item.setSaveDialogOptions({ defaultPath: item.getFilename() });
-    const sendDownload = (state) => {
+    const sendDownload = (state, terminal = false) => {
       const record = downloadRecord(id, item, state);
-      downloadHistory.set(id, record);
-      if (downloadHistory.size > 100) {
-        downloadHistory.delete(downloadHistory.keys().next().value);
-      }
+      if (terminal) downloadRegistry.finish(id, record);
+      else downloadRegistry.update(id, record);
       mainWindow?.webContents.send('browser:download', record);
     };
     item.on('updated', (_event, state) => sendDownload(state));
-    item.on('done', (_event, state) => {
-      sendDownload(state);
-      if (state !== 'interrupted') downloads.delete(id);
-    });
+    item.on('done', (_event, state) => sendDownload(state, true));
     sendDownload('progressing');
   });
 }
@@ -218,6 +206,10 @@ function createWindow() {
   });
   mainWindow.loadURL('app://renderer/index.html');
   mainWindow.once('ready-to-show', () => mainWindow.show());
+  mainWindow.webContents.on('will-navigate', (event, url) => {
+    if (!isAllowedShellUrl(url)) event.preventDefault();
+  });
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   mainWindow.on('resize', () => tabs.layout());
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     if (details.reason === 'clean-exit') return;
@@ -243,7 +235,7 @@ ipcMain.handle('browser:ready', async (event) => {
     bookmarks: bookmarkItems,
     history: historyItems,
     permissions: permissionItems,
-    downloads: [...downloadHistory.values()]
+    downloads: downloadRegistry.listHistory()
   };
 });
 
@@ -303,19 +295,19 @@ ipcMain.handle('browser:action', async (event, action, payload = {}) => {
       return permissions.list();
     }
     case 'pause-download': {
-      const item = downloads.get(requireId(payload.id));
+      const item = downloadRegistry.getItem(requireId(payload.id));
       if (!item || item.isPaused()) return false;
       item.pause();
       return true;
     }
     case 'resume-download': {
-      const item = downloads.get(requireId(payload.id));
+      const item = downloadRegistry.getItem(requireId(payload.id));
       if (!item || !item.canResume()) return false;
       item.resume();
       return true;
     }
     case 'cancel-download': {
-      const item = downloads.get(requireId(payload.id));
+      const item = downloadRegistry.getItem(requireId(payload.id));
       if (!item) return false;
       item.cancel();
       return true;
@@ -325,6 +317,13 @@ ipcMain.handle('browser:action', async (event, action, payload = {}) => {
       const wc = tabs.get(requireId(payload.id))?.view.webContents;
       if (!wc) return false;
       wc.forcefullyCrashRenderer();
+      return true;
+    }
+    case 'smoke-crash-shell': {
+      if (process.env.OWN_BROWSER_SMOKE_TEST !== '1') throw new Error('Bu işlem yalnızca smoke testinde kullanılabilir');
+      setTimeout(() => {
+        if (mainWindow && !mainWindow.isDestroyed()) mainWindow.webContents.forcefullyCrashRenderer();
+      }, 100);
       return true;
     }
     case 'window-minimize': mainWindow?.minimize(); return true;

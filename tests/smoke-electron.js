@@ -133,10 +133,78 @@ async function main() {
     assert.equal(permissionPanelState, 'Site izinleri');
     assert.equal(await evaluate(shell, "document.getElementById('panel').hidden"), false);
     assert.equal(await evaluate(shell, "document.getElementById('security-mark').textContent"), '◇');
+    assert.equal(await evaluate(shell, "document.getElementById('panel').getAttribute('role')"), 'dialog');
+    assert.equal(await evaluate(shell, "document.activeElement.id"), 'panel-close');
+    assert.equal(await evaluate(shell, "document.getElementById('panel').getAttribute('aria-modal')"), 'true');
+    assert.equal(await evaluate(shell, "document.getElementById('permissions').getAttribute('aria-expanded')"), 'true');
+    assert.equal(await evaluate(shell, "document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.getElementById('panel').hidden"), true);
+    assert.equal(await evaluate(shell, "document.activeElement.id"), 'permissions');
+    assert.equal(await evaluate(shell, "document.getElementById('permissions').getAttribute('aria-expanded')"), 'false');
+
+    const shellNavigationResult = await evaluate(shell, `(() => {
+      const before = location.href;
+      try { location.href = 'https://example.com/should-not-load'; } catch {}
+      return { before };
+    })()`);
+    assert.ok(shellNavigationResult.before.startsWith('app://renderer/'));
+    await delay(500);
+    assert.ok((await evaluate(shell, 'location.href')).startsWith('app://renderer/'));
+
+    const targetCountBeforeWindowOpen = (await fetch(`http://127.0.0.1:${port}/json/list`).then((response) => response.json())).length;
+    await evaluate(shell, "window.open('https://example.com/new-window')");
+    await delay(500);
+    const targetCountAfterWindowOpen = (await fetch(`http://127.0.0.1:${port}/json/list`).then((response) => response.json())).length;
+    assert.equal(targetCountAfterWindowOpen, targetCountBeforeWindowOpen, 'Shell yeni pencere açmamalı');
+
+    const tabKeyboardResult = await evaluate(shell, `(() => {
+      const tabs = [...document.querySelectorAll('[role="tab"]')];
+      if (tabs.length < 2) return { ok: false, count: tabs.length };
+      const before = tabs[0].getAttribute('aria-selected');
+      const target = before === 'true' ? tabs[1] : tabs[0];
+      target.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+      return { ok: true, count: tabs.length, before, targetId: target.dataset.tabId };
+    })()`);
+    assert.equal(tabKeyboardResult.ok, true);
+    assert.ok(tabKeyboardResult.count >= 2);
+    await delay(250);
+    assert.equal(await evaluate(shell, `document.querySelector('[data-tab-id="${tabKeyboardResult.targetId}"]').getAttribute('aria-selected')`), 'true');
+
+    const arrowNavigation = await evaluate(shell, `(() => {
+      const tabs = [...document.querySelectorAll('[role="tab"]')];
+      const activeIndex = tabs.findIndex((tab) => tab.getAttribute('aria-selected') === 'true');
+      const nextIndex = (activeIndex + 1) % tabs.length;
+      tabs[activeIndex].focus();
+      tabs[activeIndex].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+      return { activeIndex, nextIndex, nextId: tabs[nextIndex].dataset.tabId };
+    })()`);
+    await delay(250);
+    assert.equal(await evaluate(shell, `document.querySelector('[data-tab-id="${arrowNavigation.nextId}"]').getAttribute('aria-selected')`), 'true');
+    assert.equal(await evaluate(shell, 'document.activeElement.dataset.tabId'), arrowNavigation.nextId);
+
+    const focusCycle = await evaluate(shell, `(() => {
+      document.getElementById('history').click();
+      const clear = document.getElementById('clear-history');
+      if (clear.hidden) return { ok: false, reason: 'clear-hidden' };
+      clear.focus();
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+      return { ok: document.activeElement.id === 'panel-close', activeId: document.activeElement.id };
+    })()`);
+    assert.equal(focusCycle.ok, true, JSON.stringify(focusCycle));
+
+    const historyEntries = await evaluate(shell, "window.browserAPI.action('get-history')");
+    assert.ok(historyEntries.some((entry) => entry.url === webUrl && entry.title === 'Smoke Test'), 'Geçmiş gerçek başlığı doğru URL ile kaydetmeli');
 
     assert.equal(await evaluate(shell, `window.browserAPI.action('smoke-crash-tab', { id: ${JSON.stringify(webTabId)} })`), true);
     const recoveredTab = await waitForTabRecovery(shell, webTabId);
     assert.ok(recoveredTab, 'Çöken web sekmesi yeniden oluşturulmadı');
+
+    assert.equal(await evaluate(shell, `window.browserAPI.action('smoke-crash-shell')`), true);
+    await delay(1500);
+    const targetsAfterShellCrash = await waitForTargets();
+    const recoveredShell = targetsAfterShellCrash.find((target) => target.type === 'page' && target.title === 'Own Browser' && target.url.startsWith('app://renderer/'));
+    assert.ok(recoveredShell, 'Çöken shell renderer yeniden yüklenmedi');
+    const recoveredState = await evaluate(recoveredShell, 'window.browserAPI.ready()');
+    assert.ok(recoveredState.tabs.some((tab) => tab.id === webTabId), 'Shell kurtarma sonrası sekme state korunmalı');
 
     assert.equal(stderr.includes('Uncaught'), false, stderr);
     assert.equal(stderr.includes('ERR_FILE_NOT_FOUND'), false, stderr);

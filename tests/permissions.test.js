@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { PermissionStore, permissionKey, permissionKeys } = require('../src/main/permissions');
+const { PermissionStore, permissionCheckAllows, permissionCheckKeys, permissionKey, permissionKeys, resolvePermissionOrigin } = require('../src/main/permissions');
 
 async function temporaryDirectory() {
   return fs.mkdtemp(path.join(os.tmpdir(), 'own-browser-permissions-'));
@@ -23,6 +23,51 @@ test('permissionKeys maps Electron mediaTypes arrays to separate permissions', (
   assert.deepEqual(permissionKeys('media', ['video', 'audio']), ['media:video', 'media:audio']);
   assert.deepEqual(permissionKeys('media', []), ['media']);
   assert.deepEqual(permissionKeys('geolocation', ['video']), ['geolocation']);
+});
+
+test('permissionCheckKeys matches unknown media checks to camera and microphone decisions', () => {
+  assert.deepEqual(permissionCheckKeys('media', 'unknown'), ['media:video', 'media:audio']);
+  assert.deepEqual(permissionCheckKeys('media', 'video'), ['media:video']);
+  assert.deepEqual(permissionCheckKeys('media', 'audio'), ['media:audio']);
+  assert.deepEqual(permissionCheckKeys('geolocation', 'unknown'), ['geolocation']);
+});
+
+test('permissionCheckAllows requires every media decision for unknown media types', () => {
+  assert.equal(permissionCheckAllows(['allow'], 'unknown'), false);
+  assert.equal(permissionCheckAllows(['allow', null], 'unknown'), false);
+  assert.equal(permissionCheckAllows(['allow', 'allow'], 'unknown'), true);
+  assert.equal(permissionCheckAllows(['allow'], 'video'), true);
+  assert.equal(permissionCheckAllows(['block'], 'video'), false);
+  assert.equal(permissionCheckAllows(['allow'], 'unknown', true), true);
+});
+
+test('resolvePermissionOrigin prefers securityOrigin for media permissions', () => {
+  assert.equal(resolvePermissionOrigin('media', {
+    securityOrigin: 'https://secure.example',
+    requestingUrl: 'https://fallback.example/page'
+  }), 'https://secure.example');
+  assert.equal(resolvePermissionOrigin('display-capture', {
+    securityOrigin: 'https://capture.example',
+    requestingUrl: 'https://fallback.example/page'
+  }), 'https://capture.example');
+});
+
+test('resolvePermissionOrigin prefers requestingUrl for non-media permissions', () => {
+  assert.equal(resolvePermissionOrigin('geolocation', {
+    securityOrigin: 'https://ignored.example',
+    requestingUrl: 'https://geolocation.example/page'
+  }), 'https://geolocation.example');
+  assert.equal(resolvePermissionOrigin('notifications', {
+    requestingUrl: 'https://notifications.example/page'
+  }), 'https://notifications.example');
+});
+
+test('resolvePermissionOrigin accepts requestingOrigin fallback and rejects unsafe origins', () => {
+  assert.equal(resolvePermissionOrigin('geolocation', {}, 'https://fallback.example'), 'https://fallback.example');
+  assert.equal(resolvePermissionOrigin('media', {}, 'https://media-fallback.example'), 'https://media-fallback.example');
+  assert.equal(resolvePermissionOrigin('media', { securityOrigin: 'file:///tmp' }), null);
+  assert.equal(resolvePermissionOrigin('media', { requestingUrl: 'javascript:alert(1)' }), null);
+  assert.equal(resolvePermissionOrigin('media', {}), null);
 });
 
 test('PermissionStore scopes decisions to origin and permission', async () => {

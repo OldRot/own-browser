@@ -79,9 +79,11 @@ class BrowserHistory {
     return this.mutate((entries) => {
       const existingIndex = entries.findIndex((item) => item.url === entry.url);
       const existing = existingIndex >= 0 ? entries[existingIndex] : null;
+      const hasRealTitle = entry.title && entry.title !== 'Yeni sekme';
       const nextEntry = {
         ...existing,
         ...entry,
+        title: hasRealTitle ? entry.title : (existing?.title ?? entry.title),
         id: existing?.id ?? crypto.randomUUID(),
         visitedAt: new Date().toISOString()
       };
@@ -95,8 +97,19 @@ class BrowserHistory {
 
   updateTitle(url, title) {
     return this.mutate((entries) => {
+      if (!title) return entries;
       const entry = entries.find((item) => item.url === url);
-      if (entry && title && entry.title !== title) entry.title = title;
+      if (entry) {
+        entry.title = title;
+        return entries;
+      }
+      entries.unshift({
+        id: crypto.randomUUID(),
+        url,
+        title,
+        visitedAt: new Date().toISOString()
+      });
+      entries.splice(this.limit);
       return entries;
     });
   }

@@ -13,6 +13,35 @@ function permissionKeys(permission, mediaTypes) {
   return types.length > 0 ? [...new Set(types.map((type) => permissionKey(permission, type)))] : [permission];
 }
 
+function permissionCheckKeys(permission, mediaType) {
+  if (permission !== 'media') return [permission];
+  if (mediaType === 'video') return ['media:video'];
+  if (mediaType === 'audio') return ['media:audio'];
+  if (!mediaType || mediaType === 'unknown') return ['media:video', 'media:audio'];
+  return [permission];
+}
+
+function permissionCheckAllows(decisions, mediaType, transientAllow = false) {
+  if (transientAllow) return true;
+  if (!mediaType || mediaType === 'unknown') return decisions.length >= 2 && decisions.every((decision) => decision === 'allow');
+  return decisions.includes('allow') && !decisions.includes('block');
+}
+
+function resolvePermissionOrigin(permission, details = {}, requestingOrigin = undefined) {
+  const mediaPermission = permission === 'media' || permission === 'display-capture';
+  const candidate = mediaPermission
+    ? (details?.securityOrigin ?? details?.requestingUrl ?? requestingOrigin)
+    : (details?.requestingUrl ?? requestingOrigin);
+  if (!candidate) return null;
+  try {
+    const url = new URL(candidate);
+    if (!['http:', 'https:'].includes(url.protocol)) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
 class PermissionStore {
   constructor(filePath) {
     this.store = new JsonStore(filePath, { decisions: [] });
@@ -75,4 +104,4 @@ class PermissionStore {
   }
 }
 
-module.exports = { PermissionStore, permissionKey, permissionKeys };
+module.exports = { PermissionStore, permissionCheckAllows, permissionCheckKeys, permissionKey, permissionKeys, resolvePermissionOrigin };

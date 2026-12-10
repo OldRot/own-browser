@@ -12,6 +12,8 @@ const elements = Object.fromEntries(elementIds.map((id) => [
 
 let state = { tabs: [], activeId: null, bookmarks: [], history: [], downloads: [], permissions: [] };
 let panelMode = 'bookmarks';
+let panelTrigger = null;
+let pendingTabFocus = null;
 let toastTimer;
 
 const action = async (name, payload) => {
@@ -39,6 +41,11 @@ function renderTabs() {
     const item = document.createElement('div');
     item.className = `tab${tab.id === state.activeId ? ' active' : ''}`;
     item.title = tab.title;
+    item.dataset.tabId = tab.id;
+    item.setAttribute('role', 'tab');
+    item.setAttribute('aria-selected', String(tab.id === state.activeId));
+    item.setAttribute('aria-label', tab.title);
+    item.tabIndex = tab.id === state.activeId ? 0 : -1;
 
     const icon = document.createElement(tab.favicon ? 'img' : 'span');
     icon.className = 'tab-favicon';
@@ -53,6 +60,7 @@ function renderTabs() {
     close.className = 'tab-close';
     close.textContent = '×';
     close.title = 'Sekmeyi kapat';
+    close.setAttribute('aria-label', `${tab.title} sekmesini kapat`);
     close.addEventListener('click', (event) => {
       event.stopPropagation();
       action('close-tab', { id: tab.id });
@@ -60,7 +68,32 @@ function renderTabs() {
 
     item.append(icon, title, close);
     item.addEventListener('click', () => action('activate-tab', { id: tab.id }));
+    item.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        action('activate-tab', { id: tab.id });
+        return;
+      }
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+      event.preventDefault();
+      const tabs = [...elements.tabs.querySelectorAll('[role="tab"]')];
+      const index = tabs.indexOf(item);
+      let nextIndex = index;
+      if (event.key === 'ArrowRight') nextIndex = (index + 1) % tabs.length;
+      if (event.key === 'ArrowLeft') nextIndex = (index - 1 + tabs.length) % tabs.length;
+      if (event.key === 'Home') nextIndex = 0;
+      if (event.key === 'End') nextIndex = tabs.length - 1;
+      const next = tabs[nextIndex];
+      if (!next) return;
+      pendingTabFocus = next.dataset.tabId;
+      action('activate-tab', { id: next.dataset.tabId });
+    });
     elements.tabs.append(item);
+  }
+  if (pendingTabFocus) {
+    const target = elements.tabs.querySelector(`[data-tab-id="${pendingTabFocus}"]`);
+    pendingTabFocus = null;
+    target?.focus();
   }
 }
 
@@ -139,7 +172,7 @@ function renderPanel() {
       const tab = await action('new-tab', { url: item.url });
       if (!tab) return;
       state.activeId = tab.id;
-      elements.panel.hidden = true;
+      closePanel({ restoreFocus: false });
       render();
     });
     elements.panelList.append(row);
@@ -177,7 +210,8 @@ function renderDownloads() {
       : `${stateLabels[item.state] ?? item.state} · %${percent}`;
     copy.append(title, status);
     row.append(copy);
-    if (item.state === 'downloading' || item.state === 'paused' || item.state === 'interrupted') {
+    const canControl = item.state === 'downloading' || item.state === 'paused' || (item.state === 'interrupted' && item.canResume);
+    if (canControl) {
       const controls = document.createElement('div');
       controls.className = 'download-actions';
       if ((item.state === 'paused' || item.state === 'interrupted') && item.canResume) {
@@ -220,7 +254,7 @@ function renderPermissions() {
   if (state.permissions.length === 0) {
     const empty = document.createElement('p');
     empty.className = 'panel-item-url';
-    empty.textContent = 'Kayıtlı site izni yok.';
+    empty.textContent = 'Henüz kayıtlı site izni yok.';
     elements.panelList.append(empty);
     return;
   }
@@ -263,10 +297,34 @@ function renderPermissions() {
   }
 }
 
-function openPanel(mode) {
+function panelButtons() {
+  return [elements.history, elements.bookmarks, elements.downloads, elements.permissions];
+}
+
+function updatePanelButtonState() {
+  for (const button of panelButtons()) {
+    button.setAttribute('aria-expanded', String(!elements.panel.hidden && button === panelTrigger));
+  }
+}
+
+function closePanel({ restoreFocus = true } = {}) {
+  elements.panel.hidden = true;
+  updatePanelButtonState();
+  if (restoreFocus && panelTrigger?.isConnected) panelTrigger.focus();
+}
+
+function openPanel(mode, trigger) {
   panelMode = mode;
+  panelTrigger = trigger ?? panelTrigger;
   elements.panel.hidden = false;
+  updatePanelButtonState();
   renderPanel();
+  elements.panelClose.focus();
+}
+
+function focusablePanelElements() {
+  return [...elements.panel.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+    .filter((element) => !element.hidden && element.offsetParent !== null);
 }
 
 async function navigateFromAddress() {
@@ -295,11 +353,11 @@ elements.bookmark.addEventListener('click', async () => {
   showToast(result.added ? 'Favorilere eklendi' : 'Favorilerden çıkarıldı');
   render();
 });
-elements.history.addEventListener('click', () => openPanel('history'));
-elements.bookmarks.addEventListener('click', () => openPanel('bookmarks'));
-elements.downloads.addEventListener('click', () => openPanel('downloads'));
-elements.permissions.addEventListener('click', () => openPanel('permissions'));
-elements.panelClose.addEventListener('click', () => { elements.panel.hidden = true; });
+elements.history.addEventListener('click', () => openPanel('history', elements.history));
+elements.bookmarks.addEventListener('click', () => openPanel('bookmarks', elements.bookmarks));
+elements.downloads.addEventListener('click', () => openPanel('downloads', elements.downloads));
+elements.permissions.addEventListener('click', () => openPanel('permissions', elements.permissions));
+elements.panelClose.addEventListener('click', () => closePanel());
 elements.clearHistory.addEventListener('click', async () => {
   const items = await action('clear-history');
   if (!items) return;
@@ -312,6 +370,26 @@ elements.maximize.addEventListener('click', () => action('window-maximize'));
 elements.close.addEventListener('click', () => action('window-close'));
 
 window.addEventListener('keydown', (event) => {
+  if (!elements.panel.hidden) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closePanel();
+      return;
+    }
+    if (event.key === 'Tab') {
+      const focusable = focusablePanelElements();
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    }
+  }
   if (event.ctrlKey && event.key.toLowerCase() === 't') {
     event.preventDefault();
     action('new-tab');
@@ -359,6 +437,7 @@ window.browserAPI.onPermissions((items) => {
 
 window.browserAPI.ready().then((initialState) => {
   state = { ...state, ...initialState };
+  updatePanelButtonState();
   render();
   if (!elements.panel.hidden && panelMode === 'downloads') renderPanel();
 }).catch((error) => {

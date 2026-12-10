@@ -66,7 +66,8 @@ class TabManager {
     wc.on('page-title-updated', (_event, title) => {
       if (!isCurrentView()) return;
       tab.title = sanitizeTitle(title) || 'Yeni sekme';
-      this.handlers.onTitle?.(tab.url, tab.title);
+      const titleUrl = wc.getURL();
+      this.handlers.onTitle?.(titleUrl, tab.title);
       send('tab:updated', this.publicTab(tab));
     });
     wc.on('did-navigate', (_event, url) => {

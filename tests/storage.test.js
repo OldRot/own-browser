@@ -102,6 +102,44 @@ test('BrowserHistory clear waits for pending mutations', async () => {
   await fs.rm(directory, { recursive: true, force: true });
 });
 
+test('BrowserHistory creates a title entry when navigation has not arrived yet', async () => {
+  const directory = await temporaryDirectory();
+  const history = new BrowserHistory(path.join(directory, 'history.json'));
+  await history.updateTitle('https://example.com', 'Gerçek başlık');
+
+  const entries = await history.list();
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].url, 'https://example.com');
+  assert.equal(entries[0].title, 'Gerçek başlık');
+  assert.ok(entries[0].id);
+  await fs.rm(directory, { recursive: true, force: true });
+});
+
+test('BrowserHistory preserves an early real title when navigation arrives later', async () => {
+  const directory = await temporaryDirectory();
+  const history = new BrowserHistory(path.join(directory, 'history.json'));
+  await history.updateTitle('https://example.com', 'Gerçek başlık');
+  await history.add({ url: 'https://example.com', title: 'Yeni sekme' });
+
+  const entries = await history.list();
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].title, 'Gerçek başlık');
+  await fs.rm(directory, { recursive: true, force: true });
+});
+
+test('BrowserHistory title update preserves visit order', async () => {
+  const directory = await temporaryDirectory();
+  const history = new BrowserHistory(path.join(directory, 'history.json'));
+  await history.add({ url: 'https://first.test', title: 'First' });
+  await history.add({ url: 'https://second.test', title: 'Second' });
+  await history.updateTitle('https://first.test', 'First updated');
+
+  const entries = await history.list();
+  assert.deepEqual(entries.map((entry) => entry.url), ['https://second.test', 'https://first.test']);
+  assert.equal(entries[1].title, 'First updated');
+  await fs.rm(directory, { recursive: true, force: true });
+});
+
 test('BookmarkStore toggles an existing bookmark', async () => {
   const directory = await temporaryDirectory();
   const store = new BookmarkStore(path.join(directory, 'bookmarks.json'));

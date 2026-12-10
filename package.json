@@ -1,6 +1,6 @@
 {
   "name": "own-browser",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Chromium tabanlı, güvenli ve odaklı masaüstü tarayıcı",
   "author": "Own Browser Team",
@@ -14,6 +14,7 @@
     "smoke": "node tests/smoke-electron.js",
     "verify:fuses": "node tests/verify-fuses.js",
     "verify:packaged": "node tests/smoke-packaged.js",
+    "verify:ui": "node tests/ui-audit.js",
     "dist": "electron-builder --dir",
     "dist:installer": "electron-builder"
   },

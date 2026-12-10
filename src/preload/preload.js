@@ -10,7 +10,10 @@ const allowedActions = new Set([
   'window-maximize', 'window-close'
 ]);
 
-if (process.env.OWN_BROWSER_SMOKE_TEST === '1') allowedActions.add('smoke-crash-tab');
+if (process.env.OWN_BROWSER_SMOKE_TEST === '1') {
+  allowedActions.add('smoke-crash-tab');
+  allowedActions.add('smoke-crash-shell');
+}
 
 contextBridge.exposeInMainWorld('browserAPI', {
   ready: () => ipcRenderer.invoke('browser:ready'),
