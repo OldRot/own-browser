@@ -1,0 +1,204 @@
+'use strict';
+
+const elements = Object.fromEntries([
+  'tabs', 'new-tab', 'back', 'forward', 'reload', 'address', 'loading', 'bookmark',
+  'history', 'bookmarks', 'panel', 'panel-title', 'panel-list', 'panel-close',
+  'clear-history', 'toast', 'minimize', 'maximize', 'close'
+].map((id) => [id, document.getElementById(id)]));
+
+let state = { tabs: [], activeId: null, bookmarks: [], history: [] };
+let panelMode = 'bookmarks';
+let toastTimer;
+
+const action = (name, payload) => window.browserAPI.action(name, payload);
+const activeTab = () => state.tabs.find((tab) => tab.id === state.activeId);
+
+function showToast(message) {
+  elements.toast.textContent = message;
+  elements.toast.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => elements.toast.classList.remove('show'), 2200);
+}
+
+function renderTabs() {
+  elements.tabs.replaceChildren();
+  for (const tab of state.tabs) {
+    const item = document.createElement('div');
+    item.className = `tab${tab.id === state.activeId ? ' active' : ''}`;
+    item.title = tab.title;
+
+    const icon = document.createElement(tab.favicon ? 'img' : 'span');
+    icon.className = 'tab-favicon';
+    if (tab.favicon) icon.src = tab.favicon;
+    else icon.textContent = '●';
+
+    const title = document.createElement('span');
+    title.className = 'tab-title';
+    title.textContent = tab.loading ? 'Yükleniyor…' : tab.title;
+
+    const close = document.createElement('button');
+    close.className = 'tab-close';
+    close.textContent = '×';
+    close.title = 'Sekmeyi kapat';
+    close.addEventListener('click', (event) => {
+      event.stopPropagation();
+      action('close-tab', { id: tab.id });
+    });
+
+    item.append(icon, title, close);
+    item.addEventListener('click', () => action('activate-tab', { id: tab.id }));
+    elements.tabs.append(item);
+  }
+}
+
+function renderToolbar() {
+  const tab = activeTab();
+  elements.address.value = tab?.url === 'about:blank' ? '' : (tab?.url ?? '');
+  elements.loading.hidden = !tab?.loading;
+  elements.back.disabled = !tab?.canGoBack;
+  elements.forward.disabled = !tab?.canGoForward;
+  const bookmarked = state.bookmarks.some((item) => item.url === tab?.url);
+  elements.bookmark.textContent = bookmarked ? '★' : '☆';
+  elements.bookmark.title = bookmarked ? 'Favorilerden çıkar' : 'Favoriye ekle';
+}
+
+function render() {
+  renderTabs();
+  renderToolbar();
+  if (!elements.panel.hidden) renderPanel();
+}
+
+function renderPanel() {
+  const items = panelMode === 'bookmarks' ? state.bookmarks : state.history;
+  elements.panel.title = panelMode === 'bookmarks' ? 'Favoriler' : 'Geçmiş';
+  elements.clearHistory.hidden = panelMode !== 'history';
+  elements.panelList.replaceChildren();
+
+  if (items.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'panel-item-url';
+    empty.textContent = panelMode === 'bookmarks' ? 'Henüz favoriniz yok.' : 'Henüz geçmiş kaydı yok.';
+    elements.panelList.append(empty);
+    return;
+  }
+
+  for (const item of items) {
+    const row = document.createElement('div');
+    row.className = 'panel-item';
+    const icon = document.createElement('span');
+    icon.className = 'panel-item-icon';
+    icon.textContent = panelMode === 'bookmarks' ? '★' : '↗';
+    const copy = document.createElement('div');
+    copy.className = 'panel-item-copy';
+    const title = document.createElement('div');
+    title.className = 'panel-item-title';
+    title.textContent = item.title || item.url;
+    const url = document.createElement('div');
+    url.className = 'panel-item-url';
+    url.textContent = item.url;
+    copy.append(title, url);
+    row.append(icon, copy);
+
+    if (panelMode === 'bookmarks') {
+      const remove = document.createElement('button');
+      remove.className = 'panel-remove';
+      remove.textContent = '×';
+      remove.title = 'Favoriyi kaldır';
+      remove.addEventListener('click', async (event) => {
+        event.stopPropagation();
+        const result = await action('remove-bookmark', { id: item.id });
+        state.bookmarks = result.items;
+        render();
+      });
+      row.append(remove);
+    }
+
+    row.addEventListener('click', async () => {
+      const tab = await action('new-tab', { url: item.url });
+      state.activeId = tab.id;
+      elements.panel.hidden = true;
+      render();
+    });
+    elements.panelList.append(row);
+  }
+}
+
+function openPanel(mode) {
+  panelMode = mode;
+  elements.panel.hidden = false;
+  renderPanel();
+}
+
+async function navigateFromAddress() {
+  const value = elements.address.value.trim();
+  if (!value) return;
+  const tab = activeTab();
+  if (!tab) return action('new-tab', { url: value });
+  await action('navigate', { id: tab.id, url: value });
+  elements.address.blur();
+}
+
+
+elements.newTab.addEventListener('click', () => action('new-tab'));
+elements.back.addEventListener('click', () => activeTab() && action('go-back', { id: state.activeId }));
+elements.forward.addEventListener('click', () => activeTab() && action('go-forward', { id: state.activeId }));
+elements.reload.addEventListener('click', () => activeTab() && action('reload', { id: state.activeId }));
+elements.address.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') navigateFromAddress();
+});
+elements.address.addEventListener('focus', () => elements.address.select());
+elements.bookmark.addEventListener('click', async () => {
+  if (!activeTab()) return;
+  const result = await action('toggle-bookmark', { id: state.activeId });
+  state.bookmarks = result.items;
+  showToast(result.added ? 'Favorilere eklendi' : 'Favorilerden çıkarıldı');
+  render();
+});
+elements.history.addEventListener('click', () => openPanel('history'));
+elements.bookmarks.addEventListener('click', () => openPanel('bookmarks'));
+elements.panelClose.addEventListener('click', () => { elements.panel.hidden = true; });
+elements.clearHistory.addEventListener('click', async () => {
+  state.history = await action('clear-history');
+  renderPanel();
+  showToast('Geçmiş temizlendi');
+});
+elements.minimize.addEventListener('click', () => action('window-minimize'));
+elements.maximize.addEventListener('click', () => action('window-maximize'));
+elements.close.addEventListener('click', () => action('window-close'));
+
+window.addEventListener('keydown', (event) => {
+  if (event.ctrlKey && event.key.toLowerCase() === 't') {
+    event.preventDefault();
+    action('new-tab');
+  }
+  if (event.ctrlKey && event.key.toLowerCase() === 'r' && activeTab()) {
+    event.preventDefault();
+    action('reload', { id: state.activeId });
+  }
+  if (event.ctrlKey && event.key.toLowerCase() === 'l') {
+    event.preventDefault();
+    elements.address.focus();
+  }
+  if (event.altKey && event.key === 'ArrowLeft' && activeTab()) action('go-back', { id: state.activeId });
+  if (event.altKey && event.key === 'ArrowRight' && activeTab()) action('go-forward', { id: state.activeId });
+});
+
+window.browserAPI.onState((nextState) => {
+  state = { ...state, ...nextState };
+  render();
+});
+window.browserAPI.onEvent((event) => {
+  if (event.type === 'tab:updated') {
+    state.tabs = state.tabs.map((tab) => tab.id === event.tabId ? event : tab);
+    render();
+  }
+});
+window.browserAPI.onHistory((items) => {
+  state.history = items;
+  if (!elements.panel.hidden && panelMode === 'history') renderPanel();
+});
+
+window.browserAPI.ready().then((initialState) => {
+  state = { ...state, ...initialState };
+  render();
+});

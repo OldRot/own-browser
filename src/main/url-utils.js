@@ -1,0 +1,41 @@
+'use strict';
+
+const SEARCH_ENGINE = 'https://www.google.com/search?q=';
+
+function isAllowedUrl(value) {
+  if (value === 'about:blank') return true;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+function looksLikeUrl(value) {
+  return /^(localhost|\d{1,3}(?:\.\d{1,3}){3}|[\w-]+\.[a-z]{2,})(?::\d+)?(?:[/?#].*)?$/i.test(value);
+}
+
+function normalizeInput(value) {
+  const input = String(value ?? '').trim();
+  if (!input) return 'about:blank';
+  if (input === 'about:blank') return input;
+
+  const candidate = /^[a-z][a-z\d+.-]*:/i.test(input) ? input : `https://${input}`;
+  if (isAllowedUrl(candidate)) {
+    try {
+      return new URL(candidate).toString();
+    } catch {
+      // Fall through to search for malformed URLs.
+    }
+  }
+
+  if (looksLikeUrl(input)) return `https://${input}`;
+  return `${SEARCH_ENGINE}${encodeURIComponent(input)}`;
+}
+
+function sanitizeTitle(value) {
+  return String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 300);
+}
+
+module.exports = { SEARCH_ENGINE, isAllowedUrl, looksLikeUrl, normalizeInput, sanitizeTitle };

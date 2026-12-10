@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; img-src 'self' data: https:; script-src 'self';" />
+  <title>Own Browser</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="shell-header">
+    <div class="titlebar">
+      <div class="brand"><span class="brand-mark">O</span><span>OWN BROWSER</span></div>
+      <div class="window-actions">
+        <button id="minimize" class="window-button" aria-label="Küçült">−</button>
+        <button id="maximize" class="window-button" aria-label="Büyüt">□</button>
+        <button id="close" class="window-button danger" aria-label="Kapat">×</button>
+      </div>
+    </div>
+
+    <nav class="tab-strip" aria-label="Sekmeler">
+      <div id="tabs" class="tabs"></div>
+      <button id="new-tab" class="new-tab" title="Yeni sekme (Ctrl+T)" aria-label="Yeni sekme">＋</button>
+    </nav>
+
+    <section class="toolbar">
+      <div class="nav-controls">
+        <button id="back" class="nav-button" title="Geri (Alt+←)" aria-label="Geri">‹</button>
+        <button id="forward" class="nav-button" title="İleri (Alt+→)" aria-label="İleri">›</button>
+        <button id="reload" class="nav-button" title="Yenile (Ctrl+R)" aria-label="Yenile">↻</button>
+      </div>
+      <div class="address-wrap">
+        <span class="security-mark" aria-hidden="true">◆</span>
+        <input id="address" type="text" autocomplete="off" spellcheck="false" aria-label="Adres veya arama" />
+        <span id="loading" class="loading-indicator" hidden></span>
+        <button id="bookmark" class="address-action" title="Favoriye ekle" aria-label="Favoriye ekle">☆</button>
+      </div>
+      <button id="history" class="tool-button" title="Geçmiş" aria-label="Geçmiş">◷</button>
+      <button id="bookmarks" class="tool-button" title="Favoriler" aria-label="Favoriler">▣</button>
+    </section>
+  </header>
+
+  <main id="content" class="content" aria-label="Web sayfası"></main>
+
+  <aside id="panel" class="side-panel" hidden>
+    <div class="panel-header">
+      <div>
+        <span class="eyebrow">KİŞİSEL KÜTÜPHANE</span>
+        <h2 id="panel-title">Favoriler</h2>
+      </div>
+      <button id="panel-close" class="panel-close" aria-label="Paneli kapat">×</button>
+    </div>
+    <div id="panel-list" class="panel-list"></div>
+    <button id="clear-history" class="clear-history" hidden>Geçmişi temizle</button>
+  </aside>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="renderer.js"></script>
+</body>
+</html>

@@ -1,0 +1,32 @@
+'use strict';
+
+const { contextBridge, ipcRenderer } = require('electron');
+
+const allowedActions = new Set([
+  'new-tab', 'close-tab', 'activate-tab', 'navigate', 'go-back', 'go-forward',
+  'reload', 'stop', 'toggle-bookmark', 'remove-bookmark', 'clear-history',
+  'get-history', 'open-external', 'window-minimize', 'window-maximize', 'window-close'
+]);
+
+contextBridge.exposeInMainWorld('browserAPI', {
+  ready: () => ipcRenderer.invoke('browser:ready'),
+  action: (name, payload = {}) => {
+    if (!allowedActions.has(name)) return Promise.reject(new Error('İzin verilmeyen işlem'));
+    return ipcRenderer.invoke('browser:action', name, payload);
+  },
+  onState: (callback) => {
+    const listener = (_event, state) => callback(state);
+    ipcRenderer.on('browser:state', listener);
+    return () => ipcRenderer.removeListener('browser:state', listener);
+  },
+  onEvent: (callback) => {
+    const listener = (_event, payload) => callback(payload);
+    ipcRenderer.on('browser:event', listener);
+    return () => ipcRenderer.removeListener('browser:event', listener);
+  },
+  onHistory: (callback) => {
+    const listener = (_event, items) => callback(items);
+    ipcRenderer.on('browser:history', listener);
+    return () => ipcRenderer.removeListener('browser:history', listener);
+  }
+});
