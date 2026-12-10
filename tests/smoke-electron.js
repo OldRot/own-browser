@@ -205,6 +205,8 @@ async function main() {
     assert.ok(recoveredShell, 'Çöken shell renderer yeniden yüklenmedi');
     const recoveredState = await evaluate(recoveredShell, 'window.browserAPI.ready()');
     assert.ok(recoveredState.tabs.some((tab) => tab.id === webTabId), 'Shell kurtarma sonrası sekme state korunmalı');
+    assert.equal(await evaluate(recoveredShell, "document.getElementById('panel').hidden"), false, 'Shell kurtarma sonrası panel görünürlüğü korunmalı');
+    assert.equal(await evaluate(recoveredShell, "document.getElementById('panel-title').textContent"), 'Geçmiş', 'Shell kurtarma sonrası panel modu korunmalı');
 
     assert.equal(stderr.includes('Uncaught'), false, stderr);
     assert.equal(stderr.includes('ERR_FILE_NOT_FOUND'), false, stderr);

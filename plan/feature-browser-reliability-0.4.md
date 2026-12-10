@@ -4,11 +4,13 @@ version: 4.0
 date_created: 2026-10-12
 last_updated: 2026-10-12
 owner: Own Browser Team
-status: 'In progress'
+status: 'Completed'
 tags: [feature, browser, reliability, isolation, accessibility, history]
 ---
 
 # Introduction
+
+![Status: Completed](https://img.shields.io/badge/status-Completed-brightgreen)
 
 Sürüm 0.4'te 0.3'teki güvenlik ve paketleme temelini; doğru geçmiş başlığı, shell navigasyon izolasyonu, medya izin origin doğruluğu, sınırlı indirme yaşam döngüsü ve klavyeyle kullanılabilir panel/sekme davranışı ile tamamlamak.
 

@@ -21,10 +21,16 @@ function permissionCheckKeys(permission, mediaType) {
   return [permission];
 }
 
-function permissionCheckAllows(decisions, mediaType, transientAllow = false) {
-  if (transientAllow) return true;
-  if (!mediaType || mediaType === 'unknown') return decisions.length >= 2 && decisions.every((decision) => decision === 'allow');
-  return decisions.includes('allow') && !decisions.includes('block');
+function permissionCheckAllows(permission, decisions, mediaType, transientDecisions = []) {
+  const length = Math.max(decisions.length, transientDecisions.length);
+  const combined = Array.from({ length }, (_value, index) => {
+    if (transientDecisions[index] === 'allow') return 'allow';
+    return decisions[index] ?? null;
+  });
+  if (permission === 'media' && (!mediaType || mediaType === 'unknown')) {
+    return combined.length >= 2 && combined.every((decision) => decision === 'allow');
+  }
+  return combined.includes('allow') && !combined.includes('block');
 }
 
 function resolvePermissionOrigin(permission, details = {}, requestingOrigin = undefined) {

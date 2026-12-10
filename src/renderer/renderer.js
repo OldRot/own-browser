@@ -90,7 +90,7 @@ function renderTabs() {
     });
     elements.tabs.append(item);
   }
-  if (pendingTabFocus) {
+  if (pendingTabFocus && state.activeId === pendingTabFocus) {
     const target = elements.tabs.querySelector(`[data-tab-id="${pendingTabFocus}"]`);
     pendingTabFocus = null;
     target?.focus();
@@ -224,7 +224,7 @@ function renderDownloads() {
           await action('resume-download', { id: item.id });
         });
         controls.append(resume);
-      } else {
+      } else if (item.state === 'downloading') {
         const pause = document.createElement('button');
         pause.className = 'panel-remove';
         pause.textContent = 'Ⅱ';
@@ -297,8 +297,41 @@ function renderPermissions() {
   }
 }
 
+const PANEL_STATE_KEY = 'own-browser-panel-state';
+
+function readPanelState() {
+  try {
+    const stored = JSON.parse(sessionStorage.getItem(PANEL_STATE_KEY) || 'null');
+    if (!stored || typeof stored !== 'object') return null;
+    const modes = new Set(['bookmarks', 'history', 'downloads', 'permissions']);
+    return modes.has(stored.mode) ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+function writePanelState() {
+  try {
+    sessionStorage.setItem(PANEL_STATE_KEY, JSON.stringify({
+      mode: panelMode,
+      open: !elements.panel.hidden
+    }));
+  } catch {
+    // Session storage is a best-effort crash recovery aid.
+  }
+}
+
 function panelButtons() {
   return [elements.history, elements.bookmarks, elements.downloads, elements.permissions];
+}
+
+function panelButtonForMode(mode) {
+  return {
+    history: elements.history,
+    bookmarks: elements.bookmarks,
+    downloads: elements.downloads,
+    permissions: elements.permissions
+  }[mode] ?? null;
 }
 
 function updatePanelButtonState() {
@@ -310,6 +343,7 @@ function updatePanelButtonState() {
 function closePanel({ restoreFocus = true } = {}) {
   elements.panel.hidden = true;
   updatePanelButtonState();
+  writePanelState();
   if (restoreFocus && panelTrigger?.isConnected) panelTrigger.focus();
 }
 
@@ -319,6 +353,7 @@ function openPanel(mode, trigger) {
   elements.panel.hidden = false;
   updatePanelButtonState();
   renderPanel();
+  writePanelState();
   elements.panelClose.focus();
 }
 
@@ -437,6 +472,15 @@ window.browserAPI.onPermissions((items) => {
 
 window.browserAPI.ready().then((initialState) => {
   state = { ...state, ...initialState };
+  const panelState = readPanelState();
+  if (panelState) {
+    panelMode = panelState.mode;
+    panelTrigger = panelButtonForMode(panelState.mode);
+    if (panelState.open) {
+      elements.panel.hidden = false;
+      renderPanel();
+    }
+  }
   updatePanelButtonState();
   render();
   if (!elements.panel.hidden && panelMode === 'downloads') renderPanel();

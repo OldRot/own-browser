@@ -18,7 +18,10 @@ function main() {
   run(process.execPath, [path.join(__dirname, 'smoke-electron.js')], {
     env: { ...process.env, OWN_BROWSER_EXECUTABLE: executable }
   });
-  console.log('Packaged uygulama doğrulaması OK: fuses ve gerçek exe smoke testi geçti');
+  run(process.execPath, [path.join(__dirname, 'ui-audit.js')], {
+    env: { ...process.env, OWN_BROWSER_EXECUTABLE: executable }
+  });
+  console.log('Packaged uygulama doğrulaması OK: fuses, gerçek exe smoke ve UI audit geçti');
 }
 
 try {

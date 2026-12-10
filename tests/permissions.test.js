@@ -33,12 +33,18 @@ test('permissionCheckKeys matches unknown media checks to camera and microphone 
 });
 
 test('permissionCheckAllows requires every media decision for unknown media types', () => {
-  assert.equal(permissionCheckAllows(['allow'], 'unknown'), false);
-  assert.equal(permissionCheckAllows(['allow', null], 'unknown'), false);
-  assert.equal(permissionCheckAllows(['allow', 'allow'], 'unknown'), true);
-  assert.equal(permissionCheckAllows(['allow'], 'video'), true);
-  assert.equal(permissionCheckAllows(['block'], 'video'), false);
-  assert.equal(permissionCheckAllows(['allow'], 'unknown', true), true);
+  assert.equal(permissionCheckAllows('media', ['allow'], 'unknown'), false);
+  assert.equal(permissionCheckAllows('media', ['allow', null], 'unknown'), false);
+  assert.equal(permissionCheckAllows('media', ['allow', 'allow'], 'unknown'), true);
+  assert.equal(permissionCheckAllows('media', ['allow'], 'video'), true);
+  assert.equal(permissionCheckAllows('media', ['block'], 'video'), false);
+  assert.equal(permissionCheckAllows('geolocation', ['allow'], 'unknown'), true);
+});
+
+test('permissionCheckAllows does not let one transient media allow unlock unknown media', () => {
+  assert.equal(permissionCheckAllows('media', ['allow'], 'unknown', ['allow']), false);
+  assert.equal(permissionCheckAllows('media', ['allow'], 'unknown', ['allow', 'allow']), true);
+  assert.equal(permissionCheckAllows('media', [], 'unknown', ['allow', 'allow']), true);
 });
 
 test('resolvePermissionOrigin prefers securityOrigin for media permissions', () => {

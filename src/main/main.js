@@ -146,9 +146,9 @@ function configureSession() {
     if (!origin) return false;
     const keys = permissionCheckKeys(permission, details?.mediaType);
     const tabAllows = transientPermissionAllows.get(wc);
-    const transientAllow = keys.some((key) => tabAllows?.has(`${origin}|${key}`));
+    const transientDecisions = keys.map((key) => tabAllows?.has(`${origin}|${key}`) ? 'allow' : null);
     const decisions = keys.map((key) => permissions.getSync(origin, key));
-    return permissionCheckAllows(decisions, details?.mediaType, transientAllow);
+    return permissionCheckAllows(permission, decisions, details?.mediaType, transientDecisions);
   });
   contents.on('will-download', (_event, item) => {
     const id = crypto.randomUUID();
