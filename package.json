@@ -1,6 +1,6 @@
 {
   "name": "own-browser",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Chromium tabanlı, güvenli ve odaklı masaüstü tarayıcı",
   "author": "Own Browser Team",
@@ -12,6 +12,8 @@
     "start": "electron .",
     "test": "node --test \"tests/*.test.js\"",
     "smoke": "node tests/smoke-electron.js",
+    "verify:fuses": "node tests/verify-fuses.js",
+    "verify:packaged": "node tests/smoke-packaged.js",
     "dist": "electron-builder --dir",
     "dist:installer": "electron-builder"
   },
@@ -20,7 +22,12 @@
     "electron-builder": "^26.18.0"
   },
   "overrides": {
-    "tar": "^8.1.6"
+    "tar": "^8.1.6",
+    "@electron/asar": "4.3.4",
+    "@electron/universal": "3.0.6",
+    "glob": "14.0.6",
+    "minimatch": "11.0.12",
+    "rimraf": "6.1.4"
   },
   "build": {
     "appId": "dev.ownbrowser.app",
@@ -28,7 +35,22 @@
     "asar": true,
     "files": ["src/**/*", "package.json"],
     "directories": { "output": "release" },
-    "win": { "target": "nsis" },
-    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true }
+    "electronFuses": {
+      "runAsNode": false,
+      "enableCookieEncryption": true,
+      "enableNodeOptionsEnvironmentVariable": false,
+      "enableNodeCliInspectArguments": false,
+      "enableEmbeddedAsarIntegrityValidation": true,
+      "onlyLoadAppFromAsar": true,
+      "grantFileProtocolExtraPrivileges": false
+    },
+    "win": { "target": "nsis", "icon": "build/icon.ico" },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Own Browser"
+    }
   }
 }

@@ -1,13 +1,16 @@
 'use strict';
 
+const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { app, BrowserWindow, ipcMain, session, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, session, shell, dialog } = require('electron');
 const { TabManager } = require('./tab-manager');
 const { BrowserHistory, BookmarkStore } = require('./storage');
 const { PermissionStore, permissionKey, permissionKeys } = require('./permissions');
-const { normalizeDownloadState } = require('./download-utils');
+const { normalizeDownloadCapabilities } = require('./download-utils');
 const { isAllowedUrl, isSafeExternalProtocol, normalizeInput, sanitizeTitle } = require('./url-utils');
+const { optionalUrl, requireId, requireOrigin, requirePermission, requireString } = require('./ipc-validation');
+const { resolveRendererAsset } = require('./app-protocol');
 
 const CONTENT_TOP = 128;
 let mainWindow;
@@ -18,6 +21,29 @@ let permissions;
 const downloads = new Map();
 const downloadHistory = new Map();
 const transientPermissionAllows = new WeakMap();
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'app',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true
+    }
+  }
+]);
+
+if (!hasSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    if (mainWindow.isMinimized()) mainWindow.restore();
+    mainWindow.focus();
+  });
+}
 
 function downloadRecord(id, item, state) {
   const savePath = item.getSavePath();
@@ -26,7 +52,7 @@ function downloadRecord(id, item, state) {
     filename: savePath ? path.basename(savePath) : item.getFilename(),
     receivedBytes: item.getReceivedBytes(),
     totalBytes: item.getTotalBytes(),
-    state: normalizeDownloadState(state, item.isPaused())
+    ...normalizeDownloadCapabilities(state, item.isPaused(), item.canResume())
   };
 }
 
@@ -49,12 +75,107 @@ function permissionLabel(permission) {
     'display-capture': 'Ekran yakalama',
     'clipboard-read': 'Pano okuma',
     'clipboard-sanitized-write': 'Pano yazma',
-    'fullscreen': 'Tam ekran',
+    fullscreen: 'Tam ekran',
     'pointer-lock': 'Fare kilidi',
     'midi-sysex': 'MIDI cihazları',
     'window-management': 'Pencere yönetimi'
   };
   return labels[permission] ?? permission;
+}
+
+function isTrustedSender(event) {
+  return Boolean(mainWindow && !mainWindow.isDestroyed() && event.sender === mainWindow.webContents);
+}
+
+function requirePayloadObject(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) throw new Error('Geçersiz işlem verisi');
+  return payload;
+}
+
+function registerAppProtocol() {
+  const rendererRoot = path.join(__dirname, '..', 'renderer');
+  const contentTypes = {
+    '.html': 'text/html; charset=utf-8',
+    '.css': 'text/css; charset=utf-8',
+    '.js': 'text/javascript; charset=utf-8'
+  };
+  protocol.handle('app', async (request) => {
+    const fileName = resolveRendererAsset(request.url);
+    if (!fileName) {
+      return new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
+    }
+    const filePath = path.join(rendererRoot, fileName);
+    const data = await fs.readFile(filePath);
+    return new Response(data, {
+      status: 200,
+      headers: { 'Content-Type': contentTypes[path.extname(fileName)] }
+    });
+  });
+}
+
+function configureSession() {
+  const contents = session.defaultSession;
+  contents.setPermissionRequestHandler(async (wc, permission, callback, details) => {
+    const origin = permissionOrigin(details?.requestingUrl || details?.securityOrigin);
+    if (!origin) return callback(false);
+    const keys = permissionKeys(permission, details?.mediaTypes);
+    const decisions = await Promise.all(keys.map((key) => permissions.get(origin, key)));
+    if (decisions.includes('block')) return callback(false);
+    if (decisions.every((decision) => decision === 'allow')) return callback(true);
+
+    const result = await dialog.showMessageBox(mainWindow, {
+      type: 'question',
+      title: 'Site izni isteniyor',
+      message: `${keys.map(permissionLabel).join(' ve ')} izni verilsin mi?`,
+      detail: origin,
+      buttons: ['İzin ver', 'Her zaman izin ver', 'Engelle'],
+      defaultId: 0,
+      cancelId: 2,
+      noLink: true
+    });
+    const granted = result.response === 0 || result.response === 1;
+    if (result.response === 0) {
+      const tabAllows = transientPermissionAllows.get(wc) || new Set();
+      for (const key of keys) tabAllows.add(`${origin}|${key}`);
+      transientPermissionAllows.set(wc, tabAllows);
+    }
+    if (result.response === 1) {
+      for (const key of keys) await permissions.set(origin, key, 'allow');
+    }
+    if (result.response === 2) {
+      for (const key of keys) await permissions.set(origin, key, 'block');
+    }
+    callback(granted);
+    const items = await permissions.list();
+    mainWindow?.webContents.send('browser:permissions', items);
+  });
+  contents.setPermissionCheckHandler((wc, permission, requestingOrigin, details) => {
+    if (!requestingOrigin) return false;
+    const origin = permissionOrigin(requestingOrigin);
+    if (!origin) return false;
+    const key = permissionKey(permission, details?.mediaType);
+    const tabAllows = transientPermissionAllows.get(wc);
+    return tabAllows?.has(`${origin}|${key}`) || permissions.getSync(origin, key) === 'allow';
+  });
+  contents.on('will-download', (_event, item) => {
+    const id = crypto.randomUUID();
+    downloads.set(id, item);
+    item.setSaveDialogOptions({ defaultPath: item.getFilename() });
+    const sendDownload = (state) => {
+      const record = downloadRecord(id, item, state);
+      downloadHistory.set(id, record);
+      if (downloadHistory.size > 100) {
+        downloadHistory.delete(downloadHistory.keys().next().value);
+      }
+      mainWindow?.webContents.send('browser:download', record);
+    };
+    item.on('updated', (_event, state) => sendDownload(state));
+    item.on('done', (_event, state) => {
+      sendDownload(state);
+      if (state !== 'interrupted') downloads.delete(id);
+    });
+    sendDownload('progressing');
+  });
 }
 
 function createWindow() {
@@ -95,82 +216,23 @@ function createWindow() {
       }
     }
   });
-  mainWindow.loadFile(path.join(__dirname, '..', 'renderer', 'index.html'));
+  mainWindow.loadURL('app://renderer/index.html');
   mainWindow.once('ready-to-show', () => mainWindow.show());
   mainWindow.on('resize', () => tabs.layout());
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     if (details.reason === 'clean-exit') return;
+    const window = mainWindow;
     setTimeout(() => {
-      if (!mainWindow.isDestroyed()) mainWindow.webContents.reload();
+      if (window && !window.isDestroyed()) window.webContents.reload();
     }, 500);
   });
   mainWindow.on('closed', () => { mainWindow = null; });
 
-  const contents = session.defaultSession;
-  contents.setPermissionRequestHandler(async (wc, permission, callback, details) => {
-    const origin = permissionOrigin(details?.requestingUrl || details?.securityOrigin);
-    if (!origin) return callback(false);
-    const keys = permissionKeys(permission, details?.mediaTypes);
-    const decisions = await Promise.all(keys.map((key) => permissions.get(origin, key)));
-    if (decisions.includes('block')) return callback(false);
-    if (decisions.every((decision) => decision === 'allow')) return callback(true);
-
-    const result = await dialog.showMessageBox(mainWindow, {
-      type: 'question',
-      title: 'Site izni isteniyor',
-      message: `${keys.map(permissionLabel).join(' ve ')} izni verilsin mi?`,
-      detail: origin,
-      buttons: ['İzin ver', 'Her zaman izin ver', 'Engelle'],
-      defaultId: 0,
-      cancelId: 2,
-      noLink: true
-    });
-    const granted = result.response === 0 || result.response === 1;
-    if (result.response === 0) {
-      const tabAllows = transientPermissionAllows.get(wc) || new Set();
-      for (const key of keys) tabAllows.add(`${origin}|${key}`);
-      transientPermissionAllows.set(wc, tabAllows);
-    }
-    if (result.response === 1) {
-      for (const key of keys) await permissions.set(origin, key, 'allow');
-    }
-    if (result.response === 2) {
-      for (const key of keys) await permissions.set(origin, key, 'block');
-    }
-    callback(granted);
-    const items = await permissions.list();
-    mainWindow?.webContents.send('browser:permissions', items);
-  });
-  contents.setPermissionCheckHandler((wc, permission, requestingOrigin, details) => {
-    if (!requestingOrigin) return false;
-    const origin = permissionOrigin(requestingOrigin);
-    const key = permissionKey(permission, details?.mediaType);
-    const tabAllows = transientPermissionAllows.get(wc);
-    return tabAllows?.has(`${origin}|${key}`) || permissions.getSync(origin, key) === 'allow';
-  });
-  contents.on('will-download', (_event, item) => {
-    const id = crypto.randomUUID();
-    downloads.set(id, item);
-    item.setSaveDialogOptions({ defaultPath: item.getFilename() });
-    const sendDownload = (state) => {
-      const record = downloadRecord(id, item, state);
-      downloadHistory.set(id, record);
-      if (downloadHistory.size > 100) {
-        downloadHistory.delete(downloadHistory.keys().next().value);
-      }
-      mainWindow?.webContents.send('browser:download', record);
-    };
-    item.on('updated', (_event, state) => sendDownload(state));
-    item.on('done', (_event, state) => {
-      sendDownload(state);
-      downloads.delete(id);
-    });
-    sendDownload('progressing');
-  });
   tabs.create({ url: 'https://www.google.com' });
 }
 
-ipcMain.handle('browser:ready', async () => {
+ipcMain.handle('browser:ready', async (event) => {
+  if (!isTrustedSender(event)) throw new Error('Yetkisiz IPC isteği');
   const [bookmarkItems, historyItems, permissionItems] = await Promise.all([
     bookmarks.list(),
     history.list(),
@@ -185,46 +247,46 @@ ipcMain.handle('browser:ready', async () => {
   };
 });
 
-ipcMain.handle('browser:action', async (_event, action, payload = {}) => {
+ipcMain.handle('browser:action', async (event, action, payload = {}) => {
+  if (!isTrustedSender(event)) throw new Error('Yetkisiz IPC isteği');
+  requirePayloadObject(payload);
   switch (action) {
-    case 'new-tab': return tabs.create({ url: payload.url ?? 'about:blank', active: true });
-    case 'close-tab': return tabs.close(payload.id);
-    case 'activate-tab': return tabs.activate(payload.id);
-    case 'navigate': return tabs.navigate(payload.id, payload.url);
+    case 'new-tab': return tabs.create({ url: optionalUrl(payload.url) ?? 'about:blank', active: true });
+    case 'close-tab': return tabs.close(requireId(payload.id));
+    case 'activate-tab': return tabs.activate(requireId(payload.id));
+    case 'navigate': return tabs.navigate(requireId(payload.id), requireString(payload.url, 'URL'));
     case 'go-back': {
-      const wc = tabs.get(payload.id)?.view.webContents;
+      const wc = tabs.get(requireId(payload.id))?.view.webContents;
       if (wc?.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
       return true;
     }
     case 'go-forward': {
-      const wc = tabs.get(payload.id)?.view.webContents;
+      const wc = tabs.get(requireId(payload.id))?.view.webContents;
       if (wc?.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
       return true;
     }
     case 'reload': {
-      const wc = tabs.get(payload.id)?.view.webContents;
+      const wc = tabs.get(requireId(payload.id))?.view.webContents;
       wc?.reload();
       return true;
     }
     case 'stop': {
-      const wc = tabs.get(payload.id)?.view.webContents;
+      const wc = tabs.get(requireId(payload.id))?.view.webContents;
       wc?.stop();
       return true;
     }
     case 'toggle-bookmark': {
-      const tab = tabs.get(payload.id);
+      const tab = tabs.get(requireId(payload.id));
       if (!tab) return { items: await bookmarks.list(), added: false };
       return bookmarks.toggle({ url: tab.url, title: sanitizeTitle(tab.title) });
     }
     case 'remove-bookmark': {
-      const items = await bookmarks.list();
-      const next = items.filter((item) => item.id !== payload.id);
-      await bookmarks.store.write({ items: next });
-      return { items: next, added: false };
+      const items = await bookmarks.remove(requireId(payload.id));
+      return { items, added: false };
     }
     case 'clear-history': return history.clear();
     case 'open-external': {
-      const url = normalizeInput(payload.url);
+      const url = normalizeInput(requireString(payload.url, 'URL'));
       if (isAllowedUrl(url) && url !== 'about:blank') {
         try {
           await shell.openExternal(url);
@@ -237,19 +299,30 @@ ipcMain.handle('browser:action', async (_event, action, payload = {}) => {
     case 'get-history': return history.list();
     case 'list-permissions': return permissions.list();
     case 'remove-permission': {
-      await permissions.remove(payload.origin, payload.permission);
+      await permissions.remove(requireOrigin(payload.origin), requirePermission(payload.permission));
       return permissions.list();
     }
+    case 'pause-download': {
+      const item = downloads.get(requireId(payload.id));
+      if (!item || item.isPaused()) return false;
+      item.pause();
+      return true;
+    }
+    case 'resume-download': {
+      const item = downloads.get(requireId(payload.id));
+      if (!item || !item.canResume()) return false;
+      item.resume();
+      return true;
+    }
     case 'cancel-download': {
-      const item = downloads.get(payload.id);
+      const item = downloads.get(requireId(payload.id));
       if (!item) return false;
       item.cancel();
-      downloads.delete(payload.id);
       return true;
     }
     case 'smoke-crash-tab': {
       if (process.env.OWN_BROWSER_SMOKE_TEST !== '1') throw new Error('Bu işlem yalnızca smoke testinde kullanılabilir');
-      const wc = tabs.get(payload.id)?.view.webContents;
+      const wc = tabs.get(requireId(payload.id))?.view.webContents;
       if (!wc) return false;
       wc.forcefullyCrashRenderer();
       return true;
@@ -262,11 +335,14 @@ ipcMain.handle('browser:action', async (_event, action, payload = {}) => {
 });
 
 app.whenReady().then(async () => {
+  if (!hasSingleInstanceLock) return;
   const dataDirectory = app.getPath('userData');
   history = new BrowserHistory(path.join(dataDirectory, 'history.json'));
   bookmarks = new BookmarkStore(path.join(dataDirectory, 'bookmarks.json'));
   permissions = new PermissionStore(path.join(dataDirectory, 'permissions.json'));
   await permissions.load();
+  registerAppProtocol();
+  configureSession();
   app.on('certificate-error', async (event, _webContents, url, error, _certificate, callback) => {
     event.preventDefault();
     const result = await dialog.showMessageBox(mainWindow, {

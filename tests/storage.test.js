@@ -41,6 +41,19 @@ test('JsonStore recovers its write queue after a failed write', async () => {
   await fs.rm(directory, { recursive: true, force: true });
 });
 
+test('JsonStore backs up corrupt JSON and returns fallback', async () => {
+  const directory = await temporaryDirectory();
+  const file = path.join(directory, 'data.json');
+  await fs.writeFile(file, '{ invalid json', 'utf8');
+  const store = new JsonStore(file, { value: 7 });
+
+  assert.deepEqual(await store.read(), { value: 7 });
+  const backups = (await fs.readdir(directory)).filter((name) => name.startsWith('data.json.corrupt-'));
+  assert.equal(backups.length, 1);
+  assert.equal(await fs.readFile(path.join(directory, backups[0]), 'utf8'), '{ invalid json');
+  await fs.rm(directory, { recursive: true, force: true });
+});
+
 test('BrowserHistory avoids consecutive duplicates', async () => {
   const directory = await temporaryDirectory();
   const history = new BrowserHistory(path.join(directory, 'history.json'));
@@ -97,5 +110,31 @@ test('BookmarkStore toggles an existing bookmark', async () => {
   const removed = await store.toggle({ url: 'https://example.com', title: 'Example' });
   assert.equal(removed.added, false);
   assert.equal(removed.items.length, 0);
+  await fs.rm(directory, { recursive: true, force: true });
+});
+
+test('BookmarkStore serializes concurrent toggles for the same URL', async () => {
+  const directory = await temporaryDirectory();
+  const store = new BookmarkStore(path.join(directory, 'bookmarks.json'));
+  await Promise.all([
+    store.toggle({ url: 'https://example.com', title: 'Example' }),
+    store.toggle({ url: 'https://example.com', title: 'Example' })
+  ]);
+
+  assert.equal((await store.list()).length, 0);
+  await fs.rm(directory, { recursive: true, force: true });
+});
+
+test('BookmarkStore remove preserves other bookmarks and ignores unknown IDs', async () => {
+  const directory = await temporaryDirectory();
+  const store = new BookmarkStore(path.join(directory, 'bookmarks.json'));
+  const first = await store.toggle({ url: 'https://one.test', title: 'One' });
+  await store.toggle({ url: 'https://two.test', title: 'Two' });
+
+  await store.remove(first.items[0].id);
+  await store.remove('missing-id');
+  const items = await store.list();
+  assert.equal(items.length, 1);
+  assert.equal(items[0].url, 'https://two.test');
   await fs.rm(directory, { recursive: true, force: true });
 });

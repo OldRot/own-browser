@@ -14,6 +14,7 @@ async function temporaryDirectory() {
 test('permissionKey distinguishes video and audio media requests', () => {
   assert.equal(permissionKey('media', 'video'), 'media:video');
   assert.equal(permissionKey('media', 'audio'), 'media:audio');
+  assert.equal(permissionKey('media', 'unknown'), 'media');
   assert.equal(permissionKey('geolocation', 'unknown'), 'geolocation');
 });
 
@@ -60,5 +61,30 @@ test('PermissionStore persists and can remove one origin permission', async () =
   await reopened.remove('https://example.com', 'geolocation');
   assert.equal(await reopened.get('https://example.com', 'geolocation'), null);
   assert.equal(await reopened.get('https://example.com', 'media:video'), 'allow');
+  await fs.rm(directory, { recursive: true, force: true });
+});
+
+test('PermissionStore serializes concurrent decisions without losing updates', async () => {
+  const directory = await temporaryDirectory();
+  const store = new PermissionStore(path.join(directory, 'permissions.json'));
+  await Promise.all([
+    store.set('https://one.test', 'media:video', 'allow'),
+    store.set('https://two.test', 'media:audio', 'block')
+  ]);
+
+  const items = await store.list();
+  assert.equal(items.length, 2);
+  assert.equal(items.find((item) => item.origin === 'https://one.test')?.decision, 'allow');
+  assert.equal(items.find((item) => item.origin === 'https://two.test')?.decision, 'block');
+  await fs.rm(directory, { recursive: true, force: true });
+});
+
+test('PermissionStore remove ignores unknown decisions', async () => {
+  const directory = await temporaryDirectory();
+  const store = new PermissionStore(path.join(directory, 'permissions.json'));
+  await store.set('https://example.com', 'notifications', 'allow');
+  await store.remove('https://example.com', 'missing-permission');
+
+  assert.equal((await store.list()).length, 1);
   await fs.rm(directory, { recursive: true, force: true });
 });

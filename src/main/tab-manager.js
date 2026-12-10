@@ -38,6 +38,9 @@ class TabManager {
       favicon: '',
       loading: true,
       crashed: false,
+      recovering: false,
+      recoveryScheduled: false,
+      viewGeneration: 0,
       recoveryCount: 0,
       canGoBack: false,
       canGoForward: false
@@ -57,59 +60,76 @@ class TabManager {
       if (!this.window.isDestroyed()) this.window.webContents.send('browser:event', { type, tabId: tab.id, ...payload });
     };
     const wc = tab.view.webContents;
+    const generation = tab.viewGeneration;
+    const isCurrentView = () => tab.viewGeneration === generation && tab.view.webContents === wc;
 
     wc.on('page-title-updated', (_event, title) => {
+      if (!isCurrentView()) return;
       tab.title = sanitizeTitle(title) || 'Yeni sekme';
       this.handlers.onTitle?.(tab.url, tab.title);
       send('tab:updated', this.publicTab(tab));
     });
     wc.on('did-navigate', (_event, url) => {
+      if (!isCurrentView()) return;
       tab.url = url;
       tab.loading = false;
       tab.crashed = false;
+      tab.recovering = false;
       this.handlers.onNavigate?.(url, tab.title);
       send('tab:updated', this.publicTab(tab));
     });
     wc.on('did-navigate-in-page', (_event, url, isMainFrame) => {
-      if (!isMainFrame) return;
+      if (!isCurrentView() || !isMainFrame) return;
       tab.url = url;
       send('tab:updated', this.publicTab(tab));
     });
     wc.on('did-start-loading', () => {
+      if (!isCurrentView()) return;
       tab.loading = true;
       tab.crashed = false;
+      tab.recovering = false;
       send('tab:updated', this.publicTab(tab));
     });
-    wc.on('did-stop-loading', () => { tab.loading = false; send('tab:updated', this.publicTab(tab)); });
+    wc.on('did-stop-loading', () => {
+      if (!isCurrentView()) return;
+      tab.loading = false;
+      send('tab:updated', this.publicTab(tab));
+    });
     wc.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
-      if (!isMainFrame || errorCode === -3) return;
+      if (!isCurrentView() || !isMainFrame || errorCode === -3) return;
       tab.loading = false;
       tab.url = validatedURL;
       send('tab:updated', this.publicTab(tab));
     });
     wc.on('did-update-favicon', (_event, icons) => {
+      if (!isCurrentView()) return;
       const image = icons?.[0];
       if (image) {
         const dataUrl = image.toDataURL();
-        if (/^data:image\/(png|jpeg|webp|gif);base64,/i.test(dataUrl)) {
+        if (/^data:image\/(png|jpeg|webp|gif);base64,/i.test(dataUrl) && dataUrl.length <= 256 * 1024) {
           tab.favicon = dataUrl;
           send('tab:updated', this.publicTab(tab));
         }
       }
     });
     wc.on('did-finish-load', () => {
+      if (!isCurrentView()) return;
       tab.loading = false;
+      tab.crashed = false;
+      tab.recovering = false;
       tab.canGoBack = wc.navigationHistory.canGoBack();
       tab.canGoForward = wc.navigationHistory.canGoForward();
       send('tab:updated', this.publicTab(tab));
     });
     wc.on('render-process-gone', (_event, details) => {
+      if (!isCurrentView()) return;
       tab.loading = false;
       tab.crashed = true;
+      tab.recovering = details.reason !== 'clean-exit';
       tab.recoveryCount += 1;
       send('tab:updated', this.publicTab(tab));
-      if (details.reason === 'clean-exit' || tab.recovering) return;
-      tab.recovering = true;
+      if (details.reason === 'clean-exit' || tab.recoveryScheduled) return;
+      tab.recoveryScheduled = true;
       setTimeout(() => {
         if (!this.tabs.has(tab.id) || this.window.isDestroyed()) return;
         const recoveryUrl = tab.url || 'about:blank';
@@ -117,11 +137,13 @@ class TabManager {
         if (!wc.isDestroyed()) wc.close();
         const view = this.createView();
         tab.view = view;
-        tab.crashed = false;
+        tab.viewGeneration += 1;
+        tab.crashed = true;
+        tab.recovering = true;
         tab.loading = true;
         tab.canGoBack = false;
         tab.canGoForward = false;
-        tab.recovering = false;
+        tab.recoveryScheduled = false;
         this.window.contentView.addChildView(view);
         view.setVisible(tab.id === this.activeId);
         this.bindEvents(tab);
@@ -135,10 +157,15 @@ class TabManager {
       else this.handlers.onExternalProtocol?.(url);
       return { action: 'deny' };
     });
-    wc.on('will-navigate', (event, url) => {
-      if (isAllowedUrl(url)) return;
+    wc.on('will-frame-navigate', (event) => {
+      if (isAllowedUrl(event.url)) return;
       event.preventDefault();
-      this.handlers.onExternalProtocol?.(url);
+      if (event.isMainFrame) this.handlers.onExternalProtocol?.(event.url);
+    });
+    wc.on('will-redirect', (event) => {
+      if (isAllowedUrl(event.url)) return;
+      event.preventDefault();
+      if (event.isMainFrame) this.handlers.onExternalProtocol?.(event.url);
     });
   }
 
@@ -195,6 +222,7 @@ class TabManager {
       favicon: tab.favicon,
       loading: tab.loading,
       crashed: tab.crashed,
+      recovering: tab.recovering,
       recoveryCount: tab.recoveryCount,
       canGoBack: tab.canGoBack,
       canGoForward: tab.canGoForward

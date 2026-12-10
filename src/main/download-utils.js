@@ -8,4 +8,11 @@ function normalizeDownloadState(state, paused = false) {
   return 'interrupted';
 }
 
-module.exports = { normalizeDownloadState };
+function normalizeDownloadCapabilities(state, paused = false, canResume = false) {
+  return {
+    state: normalizeDownloadState(state, paused),
+    canResume: Boolean(canResume)
+  };
+}
+
+module.exports = { normalizeDownloadCapabilities, normalizeDownloadState };

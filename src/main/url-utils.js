@@ -21,7 +21,8 @@ function normalizeInput(value) {
   if (!input) return 'about:blank';
   if (input === 'about:blank') return input;
 
-  const candidate = /^[a-z][a-z\d+.-]*:/i.test(input) ? input : `https://${input}`;
+  const hasScheme = /^[a-z][a-z\d+.-]*:/i.test(input);
+  const candidate = hasScheme ? input : `https://${input}`;
   if (isAllowedUrl(candidate)) {
     try {
       return new URL(candidate).toString();
@@ -30,6 +31,7 @@ function normalizeInput(value) {
     }
   }
 
+  if (hasScheme) return 'about:blank';
   if (looksLikeUrl(input)) return `https://${input}`;
   return `${SEARCH_ENGINE}${encodeURIComponent(input)}`;
 }

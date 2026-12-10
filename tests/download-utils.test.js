@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { normalizeDownloadState } = require('../src/main/download-utils');
+const { normalizeDownloadCapabilities, normalizeDownloadState } = require('../src/main/download-utils');
 
 test('normalizeDownloadState maps Electron download states', () => {
   assert.equal(normalizeDownloadState('progressing', false), 'downloading');
@@ -20,4 +20,15 @@ test('normalizeDownloadState reports paused even when Electron emits interrupted
   assert.equal(normalizeDownloadState('interrupted', true), 'paused');
   assert.equal(normalizeDownloadState('completed', true), 'completed');
   assert.equal(normalizeDownloadState('cancelled', true), 'cancelled');
+});
+
+test('download records expose resumability separately from state', () => {
+  assert.deepEqual(normalizeDownloadCapabilities('interrupted', true, true), {
+    state: 'paused',
+    canResume: true
+  });
+  assert.deepEqual(normalizeDownloadCapabilities('interrupted', false, false), {
+    state: 'interrupted',
+    canResume: false
+  });
 });

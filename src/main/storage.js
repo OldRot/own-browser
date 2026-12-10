@@ -12,23 +12,40 @@ class JsonStore {
   }
 
   async read() {
+    await this.writeQueue;
     try {
       const raw = await fs.readFile(this.filePath, 'utf8');
       const parsed = JSON.parse(raw);
       return parsed && typeof parsed === 'object' ? parsed : structuredClone(this.fallback);
     } catch (error) {
-      if (error.code !== 'ENOENT') console.error(`[storage] ${this.filePath} okunamadı:`, error);
+      if (error.code === 'ENOENT') return structuredClone(this.fallback);
+      if (error instanceof SyntaxError) {
+        const backupPath = `${this.filePath}.corrupt-${Date.now()}`;
+        try {
+          await fs.rename(this.filePath, backupPath);
+          console.error(`[storage] Bozuk veri yedeklendi: ${backupPath}`);
+        } catch (backupError) {
+          console.error(`[storage] ${this.filePath} okunamadı ve yedeklenemedi:`, backupError);
+        }
+        return structuredClone(this.fallback);
+      }
+      console.error(`[storage] ${this.filePath} okunamadı:`, error);
       return structuredClone(this.fallback);
     }
   }
 
   async write(value) {
     const snapshot = JSON.stringify(value, null, 2);
+    const temporaryPath = `${this.filePath}.${process.pid}.${crypto.randomUUID()}.tmp`;
     const operation = this.writeQueue.then(async () => {
       await fs.mkdir(path.dirname(this.filePath), { recursive: true });
-      const temporaryPath = `${this.filePath}.tmp`;
-      await fs.writeFile(temporaryPath, snapshot, 'utf8');
-      await fs.rename(temporaryPath, this.filePath);
+      try {
+        await fs.writeFile(temporaryPath, snapshot, { encoding: 'utf8', flag: 'wx' });
+        await fs.rename(temporaryPath, this.filePath);
+      } catch (error) {
+        await fs.rm(temporaryPath, { force: true }).catch(() => {});
+        throw error;
+      }
     });
     this.writeQueue = operation.catch(() => {});
     return operation;
@@ -95,6 +112,7 @@ class BrowserHistory {
 class BookmarkStore {
   constructor(filePath) {
     this.store = new JsonStore(filePath, { items: [] });
+    this.mutationQueue = Promise.resolve();
   }
 
   async list() {
@@ -102,18 +120,36 @@ class BookmarkStore {
     return Array.isArray(data.items) ? data.items : [];
   }
 
-  async toggle(item) {
-    const items = await this.list();
-    const index = items.findIndex((entry) => entry.url === item.url);
-    if (index >= 0) {
-      items.splice(index, 1);
+  mutate(mutator) {
+    const operation = this.mutationQueue.then(async () => {
+      const items = await this.list();
+      const result = mutator(items);
       await this.store.write({ items });
-      return { items, added: false };
-    }
-    const next = { ...item, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
-    items.unshift(next);
-    await this.store.write({ items });
-    return { items, added: true };
+      return result;
+    });
+    this.mutationQueue = operation.catch(() => {});
+    return operation;
+  }
+
+  async toggle(item) {
+    return this.mutate((items) => {
+      const index = items.findIndex((entry) => entry.url === item.url);
+      if (index >= 0) {
+        items.splice(index, 1);
+        return { items, added: false };
+      }
+      const next = { ...item, id: crypto.randomUUID(), createdAt: new Date().toISOString() };
+      items.unshift(next);
+      return { items, added: true };
+    });
+  }
+
+  async remove(id) {
+    return this.mutate((items) => {
+      const index = items.findIndex((entry) => entry.id === id);
+      if (index >= 0) items.splice(index, 1);
+      return items;
+    });
   }
 }
 

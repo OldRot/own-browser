@@ -3,6 +3,7 @@
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs/promises');
+const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const electron = process.env.OWN_BROWSER_EXECUTABLE || require('electron');
@@ -21,15 +22,26 @@ async function waitForTargets(timeout = 20000) {
     try {
       const response = await fetch(`http://127.0.0.1:${port}/json/list`);
       const targets = await response.json();
-      const hasShell = targets.some((target) => target.type === 'page' && target.title === 'Own Browser');
-      const hasWebPage = targets.some((target) => target.type === 'page' && target.url.startsWith('https://'));
-      if (hasShell && hasWebPage) return targets;
+      const hasShell = targets.some((target) => target.type === 'page' && target.title === 'Own Browser' && target.url.startsWith('app://renderer/'));
+      if (hasShell) return targets;
     } catch {
       // Electron is still starting.
     }
     await delay(250);
   }
   throw new Error('Electron DevTools hedefleri zamanında hazır olmadı');
+}
+
+async function waitForWebTarget(urlPrefix, timeout = 15000) {
+  const deadline = Date.now() + timeout;
+  while (Date.now() < deadline) {
+    const response = await fetch(`http://127.0.0.1:${port}/json/list`);
+    const targets = await response.json();
+    const target = targets.find((item) => item.type === 'page' && item.url.startsWith(urlPrefix));
+    if (target) return target;
+    await delay(250);
+  }
+  throw new Error(`Web hedefi bulunamadı: ${urlPrefix}`);
 }
 
 async function evaluate(target, expression) {
@@ -63,14 +75,37 @@ async function waitForTabRecovery(shell, tabId, timeout = 15000) {
   let lastState = null;
   while (Date.now() < deadline) {
     lastState = await evaluate(shell, `window.browserAPI.ready().then((state) => state.tabs.find((tab) => tab.id === ${JSON.stringify(tabId)}) || null)`);
-    if (lastState?.recoveryCount > 0 && !lastState.crashed && !lastState.loading) return lastState;
+    if (lastState?.recoveryCount > 0 && !lastState.recovering && !lastState.loading) return lastState;
     await delay(250);
   }
   throw new Error(`Çöken web sekmesi yeniden oluşturulmadı: ${JSON.stringify(lastState)}`);
 }
 
+async function terminateProcessTree(child) {
+  if (!child.pid || child.killed) return;
+  if (process.platform === 'win32') {
+    await new Promise((resolve) => {
+      const killer = spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+      killer.on('exit', resolve);
+      killer.on('error', resolve);
+    });
+  } else {
+    child.kill('SIGKILL');
+  }
+}
+
 async function main() {
   await fs.mkdir(profileDirectory, { recursive: true });
+  const webServer = http.createServer((_request, response) => {
+    response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+    response.end('<!doctype html><title>Smoke Test</title><h1>Local smoke target</h1>');
+  });
+  await new Promise((resolve, reject) => {
+    webServer.once('error', reject);
+    webServer.listen(0, '127.0.0.1', resolve);
+  });
+  const webAddress = webServer.address();
+  const webUrl = `http://127.0.0.1:${webAddress.port}/`;
   const executableArguments = process.env.OWN_BROWSER_EXECUTABLE
     ? [`--remote-debugging-port=${port}`, `--user-data-dir=${profileDirectory}`]
     : [projectRoot, `--remote-debugging-port=${port}`, `--user-data-dir=${profileDirectory}`];
@@ -84,29 +119,33 @@ async function main() {
 
   try {
     let targets = await waitForTargets();
-    const shell = targets.find((target) => target.title === 'Own Browser');
-    const web = targets.find((target) => target.type === 'page' && target.url.startsWith('https://'));
+    const shell = targets.find((target) => target.type === 'page' && target.title === 'Own Browser' && target.url.startsWith('app://renderer/'));
     assert.ok(shell, 'Own Browser shell hedefi bulunamadı');
-    assert.ok(web, 'Web sekmesi hedefi bulunamadı');
     await evaluate(shell, 'window.browserAPI.ready()');
+    const webTabId = await evaluate(shell, `window.browserAPI.action('new-tab', { url: ${JSON.stringify(webUrl)} }).then((tab) => tab.id)`);
+    assert.ok(webTabId, 'Web sekmesi oluşturulamadı');
+    const web = await waitForWebTarget(webUrl);
+    assert.equal(await evaluate(web, 'typeof window.browserAPI'), 'undefined', 'Web içeriği preload API sızdırmamalı');
 
     const downloadPanelState = await evaluate(shell, "document.getElementById('downloads').click(); document.getElementById('panel-title').textContent");
     assert.equal(downloadPanelState, 'İndirmeler');
     const permissionPanelState = await evaluate(shell, "document.getElementById('permissions').click(); document.getElementById('panel-title').textContent");
     assert.equal(permissionPanelState, 'Site izinleri');
     assert.equal(await evaluate(shell, "document.getElementById('panel').hidden"), false);
+    assert.equal(await evaluate(shell, "document.getElementById('security-mark').textContent"), '◇');
 
-    const webTabId = await evaluate(shell, "window.browserAPI.ready().then((state) => state.tabs.find((tab) => tab.url.startsWith('https://'))?.id || null)");
-    assert.ok(webTabId, 'Web sekmesi kimliği alınamadı');
     assert.equal(await evaluate(shell, `window.browserAPI.action('smoke-crash-tab', { id: ${JSON.stringify(webTabId)} })`), true);
     const recoveredTab = await waitForTabRecovery(shell, webTabId);
     assert.ok(recoveredTab, 'Çöken web sekmesi yeniden oluşturulmadı');
 
     assert.equal(stderr.includes('Uncaught'), false, stderr);
+    assert.equal(stderr.includes('ERR_FILE_NOT_FOUND'), false, stderr);
+    assert.equal(stderr.includes('NotAllowedError'), false, stderr);
     console.log('Electron smoke test OK: shell, paneller ve web renderer kurtarma doğrulandı');
   } finally {
-    child.kill();
-    await delay(1000);
+    await terminateProcessTree(child);
+    await delay(500);
+    await new Promise((resolve) => webServer.close(resolve));
     await fs.rm(profileDirectory, { recursive: true, force: true });
   }
 }

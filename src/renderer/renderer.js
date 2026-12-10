@@ -3,7 +3,7 @@
 const elementIds = [
   'tabs', 'new-tab', 'back', 'forward', 'reload', 'address', 'loading', 'bookmark',
   'history', 'bookmarks', 'downloads', 'permissions', 'panel', 'panel-title', 'panel-list', 'panel-close',
-  'clear-history', 'toast', 'minimize', 'maximize', 'close'
+  'clear-history', 'toast', 'minimize', 'maximize', 'close', 'security-mark'
 ];
 const elements = Object.fromEntries(elementIds.map((id) => [
   id.replace(/-([a-z])/g, (_match, letter) => letter.toUpperCase()),
@@ -14,7 +14,16 @@ let state = { tabs: [], activeId: null, bookmarks: [], history: [], downloads: [
 let panelMode = 'bookmarks';
 let toastTimer;
 
-const action = (name, payload) => window.browserAPI.action(name, payload);
+const action = async (name, payload) => {
+  try {
+    return await window.browserAPI.action(name, payload);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Bilinmeyen işlem hatası';
+    showToast(message.includes('Yetkisiz') ? 'İşlem reddedildi' : 'İşlem tamamlanamadı');
+    console.error(`[renderer] ${name} failed:`, error);
+    return null;
+  }
+};
 const activeTab = () => state.tabs.find((tab) => tab.id === state.activeId);
 
 function showToast(message) {
@@ -38,7 +47,7 @@ function renderTabs() {
 
     const title = document.createElement('span');
     title.className = 'tab-title';
-    title.textContent = tab.crashed ? 'Yeniden yükleniyor…' : (tab.loading ? 'Yükleniyor…' : tab.title);
+    title.textContent = tab.recovering ? 'Yeniden yükleniyor…' : (tab.loading ? 'Yükleniyor…' : tab.title);
 
     const close = document.createElement('button');
     close.className = 'tab-close';
@@ -59,6 +68,10 @@ function renderToolbar() {
   const tab = activeTab();
   elements.address.value = tab?.url === 'about:blank' ? '' : (tab?.url ?? '');
   elements.loading.hidden = !tab?.loading;
+  const secure = tab?.url?.startsWith('https://') ?? false;
+  elements.securityMark.textContent = secure ? '◆' : '◇';
+  elements.securityMark.classList.toggle('insecure', Boolean(tab?.url) && !secure);
+  elements.securityMark.title = secure ? 'Güvenli HTTPS bağlantısı' : 'Güvenli olmayan bağlantı';
   elements.back.disabled = !tab?.canGoBack;
   elements.forward.disabled = !tab?.canGoForward;
   const bookmarked = state.bookmarks.some((item) => item.url === tab?.url);
@@ -115,6 +128,7 @@ function renderPanel() {
       remove.addEventListener('click', async (event) => {
         event.stopPropagation();
         const result = await action('remove-bookmark', { id: item.id });
+        if (!result) return;
         state.bookmarks = result.items;
         render();
       });
@@ -123,6 +137,7 @@ function renderPanel() {
 
     row.addEventListener('click', async () => {
       const tab = await action('new-tab', { url: item.url });
+      if (!tab) return;
       state.activeId = tab.id;
       elements.panel.hidden = true;
       render();
@@ -162,17 +177,40 @@ function renderDownloads() {
       : `${stateLabels[item.state] ?? item.state} · %${percent}`;
     copy.append(title, status);
     row.append(copy);
-    if (item.state === 'downloading' || item.state === 'paused') {
+    if (item.state === 'downloading' || item.state === 'paused' || item.state === 'interrupted') {
+      const controls = document.createElement('div');
+      controls.className = 'download-actions';
+      if ((item.state === 'paused' || item.state === 'interrupted') && item.canResume) {
+        const resume = document.createElement('button');
+        resume.className = 'panel-remove';
+        resume.textContent = '▶';
+        resume.title = 'İndirmeye devam et';
+        resume.addEventListener('click', async (event) => {
+          event.stopPropagation();
+          await action('resume-download', { id: item.id });
+        });
+        controls.append(resume);
+      } else {
+        const pause = document.createElement('button');
+        pause.className = 'panel-remove';
+        pause.textContent = 'Ⅱ';
+        pause.title = 'İndirmeyi duraklat';
+        pause.addEventListener('click', async (event) => {
+          event.stopPropagation();
+          await action('pause-download', { id: item.id });
+        });
+        controls.append(pause);
+      }
       const cancel = document.createElement('button');
       cancel.className = 'panel-remove';
       cancel.textContent = '×';
       cancel.title = 'İndirmeyi iptal et';
-      cancel.addEventListener('click', async () => {
+      cancel.addEventListener('click', async (event) => {
+        event.stopPropagation();
         await action('cancel-download', { id: item.id });
-        state.downloads = state.downloads.filter((download) => download.id !== item.id);
-        renderPanel();
       });
-      row.append(cancel);
+      controls.append(cancel);
+      row.append(controls);
     }
     elements.panelList.append(row);
   }
@@ -212,10 +250,12 @@ function renderPermissions() {
     remove.textContent = '×';
     remove.title = 'Kararı kaldır';
     remove.addEventListener('click', async () => {
-      state.permissions = await action('remove-permission', {
+      const items = await action('remove-permission', {
         origin: item.origin,
         permission: item.permission
       });
+      if (!items) return;
+      state.permissions = items;
       renderPanel();
     });
     row.append(copy, remove);
@@ -250,6 +290,7 @@ elements.address.addEventListener('focus', () => elements.address.select());
 elements.bookmark.addEventListener('click', async () => {
   if (!activeTab()) return;
   const result = await action('toggle-bookmark', { id: state.activeId });
+  if (!result) return;
   state.bookmarks = result.items;
   showToast(result.added ? 'Favorilere eklendi' : 'Favorilerden çıkarıldı');
   render();
@@ -260,7 +301,9 @@ elements.downloads.addEventListener('click', () => openPanel('downloads'));
 elements.permissions.addEventListener('click', () => openPanel('permissions'));
 elements.panelClose.addEventListener('click', () => { elements.panel.hidden = true; });
 elements.clearHistory.addEventListener('click', async () => {
-  state.history = await action('clear-history');
+  const items = await action('clear-history');
+  if (!items) return;
+  state.history = items;
   renderPanel();
   showToast('Geçmiş temizlendi');
 });
@@ -276,6 +319,10 @@ window.addEventListener('keydown', (event) => {
   if (event.ctrlKey && event.key.toLowerCase() === 'r' && activeTab()) {
     event.preventDefault();
     action('reload', { id: state.activeId });
+  }
+  if (event.ctrlKey && event.key.toLowerCase() === 'w' && activeTab()) {
+    event.preventDefault();
+    action('close-tab', { id: state.activeId });
   }
   if (event.ctrlKey && event.key.toLowerCase() === 'l') {
     event.preventDefault();
@@ -314,4 +361,12 @@ window.browserAPI.ready().then((initialState) => {
   state = { ...state, ...initialState };
   render();
   if (!elements.panel.hidden && panelMode === 'downloads') renderPanel();
+}).catch((error) => {
+  console.error('[renderer] initial state failed:', error);
+  showToast('Uygulama durumu yüklenemedi');
+});
+
+window.addEventListener('unhandledrejection', (event) => {
+  console.error('[renderer] unhandled rejection:', event.reason);
+  showToast('Beklenmeyen bir işlem hatası oluştu');
 });

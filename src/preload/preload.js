@@ -6,7 +6,8 @@ const allowedActions = new Set([
   'new-tab', 'close-tab', 'activate-tab', 'navigate', 'go-back', 'go-forward',
   'reload', 'stop', 'toggle-bookmark', 'remove-bookmark', 'clear-history',
   'get-history', 'list-permissions', 'remove-permission', 'cancel-download',
-  'open-external', 'window-minimize', 'window-maximize', 'window-close'
+  'pause-download', 'resume-download', 'open-external', 'window-minimize',
+  'window-maximize', 'window-close'
 ]);
 
 if (process.env.OWN_BROWSER_SMOKE_TEST === '1') allowedActions.add('smoke-crash-tab');

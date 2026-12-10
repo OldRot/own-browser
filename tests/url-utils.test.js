@@ -16,8 +16,10 @@ test('normalizeInput turns plain text into a search query', () => {
   assert.equal(normalizeInput('electron browser'), 'https://www.google.com/search?q=electron%20browser');
 });
 
-test('normalizeInput rejects javascript URLs', () => {
-  assert.match(normalizeInput('javascript:alert(1)'), /^https:\/\/www\.google\.com\/search/);
+test('normalizeInput rejects javascript URLs without leaking them to search', () => {
+  assert.equal(normalizeInput('javascript:alert(1)'), 'about:blank');
+  assert.equal(normalizeInput('file:///C:/secret.txt'), 'about:blank');
+  assert.equal(normalizeInput('data:text/html,test'), 'about:blank');
 });
 
 test('isAllowedUrl permits HTTP, HTTPS and blank only', () => {
