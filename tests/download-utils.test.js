@@ -15,3 +15,9 @@ test('normalizeDownloadState maps Electron download states', () => {
 test('normalizeDownloadState falls back to interrupted for unknown states', () => {
   assert.equal(normalizeDownloadState('unknown', false), 'interrupted');
 });
+
+test('normalizeDownloadState reports paused even when Electron emits interrupted', () => {
+  assert.equal(normalizeDownloadState('interrupted', true), 'paused');
+  assert.equal(normalizeDownloadState('completed', true), 'completed');
+  assert.equal(normalizeDownloadState('cancelled', true), 'cancelled');
+});

@@ -313,4 +313,5 @@ window.browserAPI.onPermissions((items) => {
 window.browserAPI.ready().then((initialState) => {
   state = { ...state, ...initialState };
   render();
+  if (!elements.panel.hidden && panelMode === 'downloads') renderPanel();
 });

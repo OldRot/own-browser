@@ -24,13 +24,14 @@ class JsonStore {
 
   async write(value) {
     const snapshot = JSON.stringify(value, null, 2);
-    this.writeQueue = this.writeQueue.then(async () => {
+    const operation = this.writeQueue.then(async () => {
       await fs.mkdir(path.dirname(this.filePath), { recursive: true });
       const temporaryPath = `${this.filePath}.tmp`;
       await fs.writeFile(temporaryPath, snapshot, 'utf8');
       await fs.rename(temporaryPath, this.filePath);
     });
-    return this.writeQueue;
+    this.writeQueue = operation.catch(() => {});
+    return operation;
   }
 }
 
@@ -83,9 +84,11 @@ class BrowserHistory {
     });
   }
 
-  async clear() {
-    await this.store.write({ entries: [] });
-    return [];
+  clear() {
+    return this.mutate((entries) => {
+      entries.splice(0, entries.length);
+      return entries;
+    });
   }
 }
 

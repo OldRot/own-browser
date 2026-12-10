@@ -27,6 +27,20 @@ test('JsonStore writes valid JSON atomically', async () => {
   await fs.rm(directory, { recursive: true, force: true });
 });
 
+test('JsonStore recovers its write queue after a failed write', async () => {
+  const directory = await temporaryDirectory();
+  const file = path.join(directory, 'data.json');
+  await fs.mkdir(file);
+  const store = new JsonStore(file, { value: 0 });
+
+  await assert.rejects(store.write({ value: 1 }));
+  await fs.rmdir(file);
+  await store.write({ value: 2 });
+
+  assert.deepEqual(JSON.parse(await fs.readFile(file, 'utf8')), { value: 2 });
+  await fs.rm(directory, { recursive: true, force: true });
+});
+
 test('BrowserHistory avoids consecutive duplicates', async () => {
   const directory = await temporaryDirectory();
   const history = new BrowserHistory(path.join(directory, 'history.json'));
@@ -61,6 +75,17 @@ test('BrowserHistory serializes concurrent visit and title updates', async () =>
   const entries = await history.list();
   assert.equal(entries.length, 1);
   assert.equal(entries[0].title, 'Gerçek başlık');
+  await fs.rm(directory, { recursive: true, force: true });
+});
+
+test('BrowserHistory clear waits for pending mutations', async () => {
+  const directory = await temporaryDirectory();
+  const history = new BrowserHistory(path.join(directory, 'history.json'));
+  await Promise.all([
+    history.add({ url: 'https://example.com', title: 'Example' }),
+    history.clear()
+  ]);
+  assert.deepEqual(await history.list(), []);
   await fs.rm(directory, { recursive: true, force: true });
 });
 

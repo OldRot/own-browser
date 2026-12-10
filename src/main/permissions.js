@@ -7,6 +7,12 @@ function permissionKey(permission, mediaType) {
   return permission;
 }
 
+function permissionKeys(permission, mediaTypes) {
+  if (permission !== 'media') return [permission];
+  const types = Array.isArray(mediaTypes) ? mediaTypes : (mediaTypes ? [mediaTypes] : []);
+  return types.length > 0 ? [...new Set(types.map((type) => permissionKey(permission, type)))] : [permission];
+}
+
 class PermissionStore {
   constructor(filePath) {
     this.store = new JsonStore(filePath, { decisions: [] });
@@ -56,4 +62,4 @@ class PermissionStore {
   }
 }
 
-module.exports = { PermissionStore, permissionKey };
+module.exports = { PermissionStore, permissionKey, permissionKeys };

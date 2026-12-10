@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { PermissionStore, permissionKey } = require('../src/main/permissions');
+const { PermissionStore, permissionKey, permissionKeys } = require('../src/main/permissions');
 
 async function temporaryDirectory() {
   return fs.mkdtemp(path.join(os.tmpdir(), 'own-browser-permissions-'));
@@ -15,6 +15,13 @@ test('permissionKey distinguishes video and audio media requests', () => {
   assert.equal(permissionKey('media', 'video'), 'media:video');
   assert.equal(permissionKey('media', 'audio'), 'media:audio');
   assert.equal(permissionKey('geolocation', 'unknown'), 'geolocation');
+});
+
+test('permissionKeys maps Electron mediaTypes arrays to separate permissions', () => {
+  assert.deepEqual(permissionKeys('media', ['video']), ['media:video']);
+  assert.deepEqual(permissionKeys('media', ['video', 'audio']), ['media:video', 'media:audio']);
+  assert.deepEqual(permissionKeys('media', []), ['media']);
+  assert.deepEqual(permissionKeys('geolocation', ['video']), ['geolocation']);
 });
 
 test('PermissionStore scopes decisions to origin and permission', async () => {

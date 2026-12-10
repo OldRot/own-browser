@@ -5,7 +5,7 @@ const crypto = require('node:crypto');
 const { app, BrowserWindow, ipcMain, session, shell, dialog } = require('electron');
 const { TabManager } = require('./tab-manager');
 const { BrowserHistory, BookmarkStore } = require('./storage');
-const { PermissionStore, permissionKey } = require('./permissions');
+const { PermissionStore, permissionKey, permissionKeys } = require('./permissions');
 const { normalizeDownloadState } = require('./download-utils');
 const { isAllowedUrl, isSafeExternalProtocol, normalizeInput, sanitizeTitle } = require('./url-utils');
 
@@ -16,6 +16,19 @@ let history;
 let bookmarks;
 let permissions;
 const downloads = new Map();
+const downloadHistory = new Map();
+const transientPermissionAllows = new WeakMap();
+
+function downloadRecord(id, item, state) {
+  const savePath = item.getSavePath();
+  return {
+    id,
+    filename: savePath ? path.basename(savePath) : item.getFilename(),
+    receivedBytes: item.getReceivedBytes(),
+    totalBytes: item.getTotalBytes(),
+    state: normalizeDownloadState(state, item.isPaused())
+  };
+}
 
 function permissionOrigin(value) {
   try {
@@ -94,49 +107,58 @@ function createWindow() {
   mainWindow.on('closed', () => { mainWindow = null; });
 
   const contents = session.defaultSession;
-  contents.setPermissionRequestHandler(async (_wc, permission, callback, details) => {
+  contents.setPermissionRequestHandler(async (wc, permission, callback, details) => {
     const origin = permissionOrigin(details?.requestingUrl || details?.securityOrigin);
     if (!origin) return callback(false);
-    const key = permissionKey(permission, details?.mediaType);
-    const decision = await permissions.get(origin, key);
-    if (decision === 'allow') return callback(true);
-    if (decision === 'block') return callback(false);
+    const keys = permissionKeys(permission, details?.mediaTypes);
+    const decisions = await Promise.all(keys.map((key) => permissions.get(origin, key)));
+    if (decisions.includes('block')) return callback(false);
+    if (decisions.every((decision) => decision === 'allow')) return callback(true);
 
     const result = await dialog.showMessageBox(mainWindow, {
       type: 'question',
       title: 'Site izni isteniyor',
-      message: `${permissionLabel(key)} izni verilsin mi?`,
+      message: `${keys.map(permissionLabel).join(' ve ')} izni verilsin mi?`,
       detail: origin,
       buttons: ['İzin ver', 'Her zaman izin ver', 'Engelle'],
       defaultId: 0,
       cancelId: 2,
       noLink: true
     });
-    if (result.response === 1) await permissions.set(origin, key, 'allow');
-    if (result.response === 2) await permissions.set(origin, key, 'block');
-    callback(result.response === 0 || result.response === 1);
+    const granted = result.response === 0 || result.response === 1;
+    if (result.response === 0) {
+      const tabAllows = transientPermissionAllows.get(wc) || new Set();
+      for (const key of keys) tabAllows.add(`${origin}|${key}`);
+      transientPermissionAllows.set(wc, tabAllows);
+    }
+    if (result.response === 1) {
+      for (const key of keys) await permissions.set(origin, key, 'allow');
+    }
+    if (result.response === 2) {
+      for (const key of keys) await permissions.set(origin, key, 'block');
+    }
+    callback(granted);
     const items = await permissions.list();
     mainWindow?.webContents.send('browser:permissions', items);
   });
-  contents.setPermissionCheckHandler((_wc, permission, requestingOrigin, details) => {
+  contents.setPermissionCheckHandler((wc, permission, requestingOrigin, details) => {
     if (!requestingOrigin) return false;
     const origin = permissionOrigin(requestingOrigin);
     const key = permissionKey(permission, details?.mediaType);
-    return permissions.getSync(origin, key) === 'allow';
+    const tabAllows = transientPermissionAllows.get(wc);
+    return tabAllows?.has(`${origin}|${key}`) || permissions.getSync(origin, key) === 'allow';
   });
   contents.on('will-download', (_event, item) => {
     const id = crypto.randomUUID();
     downloads.set(id, item);
     item.setSaveDialogOptions({ defaultPath: item.getFilename() });
     const sendDownload = (state) => {
-      const savePath = item.getSavePath();
-      mainWindow?.webContents.send('browser:download', {
-        id,
-        filename: savePath ? path.basename(savePath) : item.getFilename(),
-        receivedBytes: item.getReceivedBytes(),
-        totalBytes: item.getTotalBytes(),
-        state: normalizeDownloadState(state, item.isPaused())
-      });
+      const record = downloadRecord(id, item, state);
+      downloadHistory.set(id, record);
+      if (downloadHistory.size > 100) {
+        downloadHistory.delete(downloadHistory.keys().next().value);
+      }
+      mainWindow?.webContents.send('browser:download', record);
     };
     item.on('updated', (_event, state) => sendDownload(state));
     item.on('done', (_event, state) => {
@@ -154,7 +176,13 @@ ipcMain.handle('browser:ready', async () => {
     history.list(),
     permissions.list()
   ]);
-  return { ...tabs.state(), bookmarks: bookmarkItems, history: historyItems, permissions: permissionItems };
+  return {
+    ...tabs.state(),
+    bookmarks: bookmarkItems,
+    history: historyItems,
+    permissions: permissionItems,
+    downloads: [...downloadHistory.values()]
+  };
 });
 
 ipcMain.handle('browser:action', async (_event, action, payload = {}) => {
@@ -217,6 +245,13 @@ ipcMain.handle('browser:action', async (_event, action, payload = {}) => {
       if (!item) return false;
       item.cancel();
       downloads.delete(payload.id);
+      return true;
+    }
+    case 'smoke-crash-tab': {
+      if (process.env.OWN_BROWSER_SMOKE_TEST !== '1') throw new Error('Bu işlem yalnızca smoke testinde kullanılabilir');
+      const wc = tabs.get(payload.id)?.view.webContents;
+      if (!wc) return false;
+      wc.forcefullyCrashRenderer();
       return true;
     }
     case 'window-minimize': mainWindow?.minimize(); return true;

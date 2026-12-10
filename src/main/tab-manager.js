@@ -38,6 +38,7 @@ class TabManager {
       favicon: '',
       loading: true,
       crashed: false,
+      recoveryCount: 0,
       canGoBack: false,
       canGoForward: false
     };
@@ -105,6 +106,7 @@ class TabManager {
     wc.on('render-process-gone', (_event, details) => {
       tab.loading = false;
       tab.crashed = true;
+      tab.recoveryCount += 1;
       send('tab:updated', this.publicTab(tab));
       if (details.reason === 'clean-exit' || tab.recovering) return;
       tab.recovering = true;
@@ -115,7 +117,7 @@ class TabManager {
         if (!wc.isDestroyed()) wc.close();
         const view = this.createView();
         tab.view = view;
-        tab.crashed = true;
+        tab.crashed = false;
         tab.loading = true;
         tab.canGoBack = false;
         tab.canGoForward = false;
@@ -193,6 +195,7 @@ class TabManager {
       favicon: tab.favicon,
       loading: tab.loading,
       crashed: tab.crashed,
+      recoveryCount: tab.recoveryCount,
       canGoBack: tab.canGoBack,
       canGoForward: tab.canGoForward
     };

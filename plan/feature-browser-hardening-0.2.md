@@ -4,13 +4,13 @@ version: 2.0
 date_created: 2026-10-12
 last_updated: 2026-10-12
 owner: Own Browser Team
-status: 'In progress'
+status: 'Completed'
 tags: [feature, browser, security, reliability, downloads, permissions]
 ---
 
 # Introduction
 
-![Status: In progress](https://img.shields.io/badge/status-In%20progress-yellow)
+![Status: Completed](https://img.shields.io/badge/status-Completed-brightgreen)
 
 Sürüm 0.2'de geçmiş tutarlılığını, site izinlerini, indirme yönetimini, sertifika hatalarını ve renderer kurtarmayı güçlendirmek.
 
@@ -58,9 +58,9 @@ Sürüm 0.2'de geçmiş tutarlılığını, site izinlerini, indirme yönetimini
 |------|-------------|-----------|------|
 | TASK-009 | Birim testleri ve sözdizimi kontrollerini çalıştırmak | ✅ | 2026-10-12 |
 | TASK-010 | Electron shell, panel ve çökme kurtarma smoke testi | ✅ | 2026-10-12 |
-| TASK-011 | Code review ve düzeltmeler |  |  |
-| TASK-012 | Sürüm 0.2.0 paketini üretmek |  |  |
-| TASK-013 | Git deposunu başlatıp değişiklikleri commit etmek |  |  |
+| TASK-011 | Code review ve düzeltmeler | ✅ | 2026-10-12 |
+| TASK-012 | Sürüm 0.2.0 paketini üretmek | ✅ | 2026-10-12 |
+| TASK-013 | Git deposunu başlatıp değişiklikleri commit etmek | ✅ | 2026-10-12 |
 
 ## 3. Alternatives
 
@@ -70,7 +70,7 @@ Sürüm 0.2'de geçmiş tutarlılığını, site izinlerini, indirme yönetimini
 ## 4. Dependencies
 
 - **DEP-001**: Electron 45.7.0 çalışma zamanı.
-- **DEP-002**: Node.js 20+ ve node:test.
+- **DEP-002**: Node.js 22+ ve node:test.
 - **DEP-003**: electron-builder 26.18.1.
 
 ## 5. Files
