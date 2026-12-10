@@ -38,6 +38,18 @@ class BrowserHistory {
   constructor(filePath, limit = 1000) {
     this.store = new JsonStore(filePath, { entries: [] });
     this.limit = limit;
+    this.mutationQueue = Promise.resolve();
+  }
+
+  mutate(mutator) {
+    const operation = this.mutationQueue.then(async () => {
+      const entries = await this.list();
+      const result = mutator(entries);
+      await this.store.write({ entries });
+      return result;
+    });
+    this.mutationQueue = operation.catch(() => {});
+    return operation;
   }
 
   async list() {
@@ -45,15 +57,30 @@ class BrowserHistory {
     return Array.isArray(data.entries) ? data.entries : [];
   }
 
-  async add(entry) {
-    const entries = await this.list();
-    const latest = entries[0];
-    if (!latest || latest.url !== entry.url) {
-      entries.unshift({ ...entry, id: crypto.randomUUID(), visitedAt: new Date().toISOString() });
+  add(entry) {
+    return this.mutate((entries) => {
+      const existingIndex = entries.findIndex((item) => item.url === entry.url);
+      const existing = existingIndex >= 0 ? entries[existingIndex] : null;
+      const nextEntry = {
+        ...existing,
+        ...entry,
+        id: existing?.id ?? crypto.randomUUID(),
+        visitedAt: new Date().toISOString()
+      };
+
+      if (existingIndex >= 0) entries.splice(existingIndex, 1);
+      entries.unshift(nextEntry);
       entries.splice(this.limit);
-      await this.store.write({ entries });
-    }
-    return entries;
+      return entries;
+    });
+  }
+
+  updateTitle(url, title) {
+    return this.mutate((entries) => {
+      const entry = entries.find((item) => item.url === url);
+      if (entry && title && entry.title !== title) entry.title = title;
+      return entries;
+    });
   }
 
   async clear() {

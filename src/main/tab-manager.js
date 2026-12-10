@@ -5,18 +5,16 @@ const { WebContentsView } = require('electron');
 const { isAllowedUrl, normalizeInput, sanitizeTitle } = require('./url-utils');
 
 class TabManager {
-  constructor(window, contentTop, onNavigate) {
+  constructor(window, contentTop, handlers = {}) {
     this.window = window;
     this.contentTop = contentTop;
-    this.onNavigate = onNavigate;
+    this.handlers = handlers;
     this.tabs = new Map();
     this.activeId = null;
   }
 
-  create({ url = 'about:blank', active = true } = {}) {
-    const id = crypto.randomUUID();
-    const safeUrl = isAllowedUrl(url) ? url : normalizeInput(url);
-    const view = new WebContentsView({
+  createView() {
+    return new WebContentsView({
       webPreferences: {
         sandbox: true,
         contextIsolation: true,
@@ -25,10 +23,27 @@ class TabManager {
         safeDialogs: true
       }
     });
+  }
 
-    const tab = { id, view, title: 'Yeni sekme', url: safeUrl, favicon: '', loading: true, canGoBack: false, canGoForward: false };
+  create({ url = 'about:blank', active = true } = {}) {
+    const id = crypto.randomUUID();
+    const safeUrl = isAllowedUrl(url) ? url : normalizeInput(url);
+    const view = this.createView();
+
+    const tab = {
+      id,
+      view,
+      title: 'Yeni sekme',
+      url: safeUrl,
+      favicon: '',
+      loading: true,
+      crashed: false,
+      canGoBack: false,
+      canGoForward: false
+    };
     this.tabs.set(id, tab);
     this.window.contentView.addChildView(view);
+    view.setVisible(active);
     this.bindEvents(tab);
     view.webContents.loadURL(safeUrl).catch(() => {});
     if (active) this.activate(id);
@@ -44,13 +59,14 @@ class TabManager {
 
     wc.on('page-title-updated', (_event, title) => {
       tab.title = sanitizeTitle(title) || 'Yeni sekme';
-      this.onNavigate?.({ url: tab.url, title: tab.title });
+      this.handlers.onTitle?.(tab.url, tab.title);
       send('tab:updated', this.publicTab(tab));
     });
     wc.on('did-navigate', (_event, url) => {
       tab.url = url;
       tab.loading = false;
-      this.onNavigate?.({ url, title: tab.title });
+      tab.crashed = false;
+      this.handlers.onNavigate?.(url, tab.title);
       send('tab:updated', this.publicTab(tab));
     });
     wc.on('did-navigate-in-page', (_event, url, isMainFrame) => {
@@ -58,7 +74,11 @@ class TabManager {
       tab.url = url;
       send('tab:updated', this.publicTab(tab));
     });
-    wc.on('did-start-loading', () => { tab.loading = true; send('tab:updated', this.publicTab(tab)); });
+    wc.on('did-start-loading', () => {
+      tab.loading = true;
+      tab.crashed = false;
+      send('tab:updated', this.publicTab(tab));
+    });
     wc.on('did-stop-loading', () => { tab.loading = false; send('tab:updated', this.publicTab(tab)); });
     wc.on('did-fail-load', (_event, errorCode, errorDescription, validatedURL, isMainFrame) => {
       if (!isMainFrame || errorCode === -3) return;
@@ -82,12 +102,41 @@ class TabManager {
       tab.canGoForward = wc.navigationHistory.canGoForward();
       send('tab:updated', this.publicTab(tab));
     });
+    wc.on('render-process-gone', (_event, details) => {
+      tab.loading = false;
+      tab.crashed = true;
+      send('tab:updated', this.publicTab(tab));
+      if (details.reason === 'clean-exit' || tab.recovering) return;
+      tab.recovering = true;
+      setTimeout(() => {
+        if (!this.tabs.has(tab.id) || this.window.isDestroyed()) return;
+        const recoveryUrl = tab.url || 'about:blank';
+        this.window.contentView.removeChildView(tab.view);
+        if (!wc.isDestroyed()) wc.close();
+        const view = this.createView();
+        tab.view = view;
+        tab.crashed = true;
+        tab.loading = true;
+        tab.canGoBack = false;
+        tab.canGoForward = false;
+        tab.recovering = false;
+        this.window.contentView.addChildView(view);
+        view.setVisible(tab.id === this.activeId);
+        this.bindEvents(tab);
+        view.webContents.loadURL(recoveryUrl).catch(() => {});
+        this.layout();
+        send('tab:updated', this.publicTab(tab));
+      }, 500);
+    });
     wc.setWindowOpenHandler(({ url }) => {
       if (isAllowedUrl(url)) this.create({ url });
+      else this.handlers.onExternalProtocol?.(url);
       return { action: 'deny' };
     });
     wc.on('will-navigate', (event, url) => {
-      if (!isAllowedUrl(url)) event.preventDefault();
+      if (isAllowedUrl(url)) return;
+      event.preventDefault();
+      this.handlers.onExternalProtocol?.(url);
     });
   }
 
@@ -143,6 +192,7 @@ class TabManager {
       url: tab.url,
       favicon: tab.favicon,
       loading: tab.loading,
+      crashed: tab.crashed,
       canGoBack: tab.canGoBack,
       canGoForward: tab.canGoForward
     };

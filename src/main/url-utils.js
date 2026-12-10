@@ -34,8 +34,24 @@ function normalizeInput(value) {
   return `${SEARCH_ENGINE}${encodeURIComponent(input)}`;
 }
 
+function isSafeExternalProtocol(value) {
+  try {
+    const protocol = new URL(String(value)).protocol;
+    return protocol === 'mailto:' || protocol === 'tel:';
+  } catch {
+    return false;
+  }
+}
+
 function sanitizeTitle(value) {
   return String(value ?? '').replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 300);
 }
 
-module.exports = { SEARCH_ENGINE, isAllowedUrl, looksLikeUrl, normalizeInput, sanitizeTitle };
+module.exports = {
+  SEARCH_ENGINE,
+  isAllowedUrl,
+  isSafeExternalProtocol,
+  looksLikeUrl,
+  normalizeInput,
+  sanitizeTitle
+};

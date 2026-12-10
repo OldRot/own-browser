@@ -1,0 +1,57 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { PermissionStore, permissionKey } = require('../src/main/permissions');
+
+async function temporaryDirectory() {
+  return fs.mkdtemp(path.join(os.tmpdir(), 'own-browser-permissions-'));
+}
+
+test('permissionKey distinguishes video and audio media requests', () => {
+  assert.equal(permissionKey('media', 'video'), 'media:video');
+  assert.equal(permissionKey('media', 'audio'), 'media:audio');
+  assert.equal(permissionKey('geolocation', 'unknown'), 'geolocation');
+});
+
+test('PermissionStore scopes decisions to origin and permission', async () => {
+  const directory = await temporaryDirectory();
+  const store = new PermissionStore(path.join(directory, 'permissions.json'));
+  await store.set('https://example.com', 'media:video', 'allow');
+
+  assert.equal(await store.get('https://example.com', 'media:video'), 'allow');
+  assert.equal(await store.get('https://example.com', 'media:audio'), null);
+  assert.equal(await store.get('https://other.test', 'media:video'), null);
+  await fs.rm(directory, { recursive: true, force: true });
+});
+
+test('PermissionStore persists and can remove one origin permission', async () => {
+  const directory = await temporaryDirectory();
+  const file = path.join(directory, 'permissions.json');
+  const store = new PermissionStore(file);
+  await store.set('https://example.com', 'geolocation', 'block');
+  await store.set('https://example.com', 'media:video', 'allow');
+
+  const reopened = new PermissionStore(file);
+  assert.equal(await reopened.get('https://example.com', 'geolocation'), 'block');
+  assert.deepEqual(await reopened.list(), [
+    {
+      origin: 'https://example.com',
+      permission: 'geolocation',
+      decision: 'block'
+    },
+    {
+      origin: 'https://example.com',
+      permission: 'media:video',
+      decision: 'allow'
+    }
+  ]);
+
+  await reopened.remove('https://example.com', 'geolocation');
+  assert.equal(await reopened.get('https://example.com', 'geolocation'), null);
+  assert.equal(await reopened.get('https://example.com', 'media:video'), 'allow');
+  await fs.rm(directory, { recursive: true, force: true });
+});

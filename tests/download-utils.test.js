@@ -1,0 +1,17 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { normalizeDownloadState } = require('../src/main/download-utils');
+
+test('normalizeDownloadState maps Electron download states', () => {
+  assert.equal(normalizeDownloadState('progressing', false), 'downloading');
+  assert.equal(normalizeDownloadState('progressing', true), 'paused');
+  assert.equal(normalizeDownloadState('interrupted', false), 'interrupted');
+  assert.equal(normalizeDownloadState('completed', false), 'completed');
+  assert.equal(normalizeDownloadState('cancelled', false), 'cancelled');
+});
+
+test('normalizeDownloadState falls back to interrupted for unknown states', () => {
+  assert.equal(normalizeDownloadState('unknown', false), 'interrupted');
+});

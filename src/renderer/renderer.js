@@ -1,12 +1,16 @@
 'use strict';
 
-const elements = Object.fromEntries([
+const elementIds = [
   'tabs', 'new-tab', 'back', 'forward', 'reload', 'address', 'loading', 'bookmark',
-  'history', 'bookmarks', 'panel', 'panel-title', 'panel-list', 'panel-close',
+  'history', 'bookmarks', 'downloads', 'permissions', 'panel', 'panel-title', 'panel-list', 'panel-close',
   'clear-history', 'toast', 'minimize', 'maximize', 'close'
-].map((id) => [id, document.getElementById(id)]));
+];
+const elements = Object.fromEntries(elementIds.map((id) => [
+  id.replace(/-([a-z])/g, (_match, letter) => letter.toUpperCase()),
+  document.getElementById(id)
+]));
 
-let state = { tabs: [], activeId: null, bookmarks: [], history: [] };
+let state = { tabs: [], activeId: null, bookmarks: [], history: [], downloads: [], permissions: [] };
 let panelMode = 'bookmarks';
 let toastTimer;
 
@@ -34,7 +38,7 @@ function renderTabs() {
 
     const title = document.createElement('span');
     title.className = 'tab-title';
-    title.textContent = tab.loading ? 'Yükleniyor…' : tab.title;
+    title.textContent = tab.crashed ? 'Yeniden yükleniyor…' : (tab.loading ? 'Yükleniyor…' : tab.title);
 
     const close = document.createElement('button');
     close.className = 'tab-close';
@@ -69,11 +73,15 @@ function render() {
 }
 
 function renderPanel() {
-  const items = panelMode === 'bookmarks' ? state.bookmarks : state.history;
-  elements.panel.title = panelMode === 'bookmarks' ? 'Favoriler' : 'Geçmiş';
+  const titles = { bookmarks: 'Favoriler', history: 'Geçmiş', downloads: 'İndirmeler', permissions: 'Site izinleri' };
+  elements.panelTitle.textContent = titles[panelMode];
   elements.clearHistory.hidden = panelMode !== 'history';
   elements.panelList.replaceChildren();
 
+  if (panelMode === 'downloads') return renderDownloads();
+  if (panelMode === 'permissions') return renderPermissions();
+
+  const items = panelMode === 'bookmarks' ? state.bookmarks : state.history;
   if (items.length === 0) {
     const empty = document.createElement('p');
     empty.className = 'panel-item-url';
@@ -123,6 +131,98 @@ function renderPanel() {
   }
 }
 
+function renderDownloads() {
+  if (state.downloads.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'panel-item-url';
+    empty.textContent = 'Henüz indirme yok.';
+    elements.panelList.append(empty);
+    return;
+  }
+  for (const item of state.downloads) {
+    const row = document.createElement('div');
+    row.className = 'panel-item';
+    const copy = document.createElement('div');
+    copy.className = 'panel-item-copy';
+    const title = document.createElement('div');
+    title.className = 'panel-item-title';
+    title.textContent = item.filename;
+    const status = document.createElement('div');
+    status.className = 'panel-item-url';
+    const percent = item.totalBytes ? Math.round(item.receivedBytes / item.totalBytes * 100) : 0;
+    const stateLabels = {
+      downloading: 'İndiriliyor',
+      paused: 'Duraklatıldı',
+      interrupted: 'Kesildi',
+      completed: 'Tamamlandı',
+      cancelled: 'İptal edildi'
+    };
+    status.textContent = item.state === 'completed'
+      ? stateLabels.completed
+      : `${stateLabels[item.state] ?? item.state} · %${percent}`;
+    copy.append(title, status);
+    row.append(copy);
+    if (item.state === 'downloading' || item.state === 'paused') {
+      const cancel = document.createElement('button');
+      cancel.className = 'panel-remove';
+      cancel.textContent = '×';
+      cancel.title = 'İndirmeyi iptal et';
+      cancel.addEventListener('click', async () => {
+        await action('cancel-download', { id: item.id });
+        state.downloads = state.downloads.filter((download) => download.id !== item.id);
+        renderPanel();
+      });
+      row.append(cancel);
+    }
+    elements.panelList.append(row);
+  }
+}
+
+function renderPermissions() {
+  if (state.permissions.length === 0) {
+    const empty = document.createElement('p');
+    empty.className = 'panel-item-url';
+    empty.textContent = 'Kayıtlı site izni yok.';
+    elements.panelList.append(empty);
+    return;
+  }
+  for (const item of state.permissions) {
+    const row = document.createElement('div');
+    row.className = 'panel-item';
+    const copy = document.createElement('div');
+    copy.className = 'panel-item-copy';
+    const title = document.createElement('div');
+    title.className = 'panel-item-title';
+    const permissionLabels = {
+      'media:video': 'Kamera',
+      'media:audio': 'Mikrofon',
+      geolocation: 'Konum',
+      notifications: 'Bildirim',
+      'display-capture': 'Ekran yakalama',
+      'clipboard-read': 'Pano okuma',
+      'fullscreen': 'Tam ekran'
+    };
+    title.textContent = permissionLabels[item.permission] ?? item.permission;
+    const detail = document.createElement('div');
+    detail.className = 'panel-item-url';
+    detail.textContent = `${item.origin} · ${item.decision === 'allow' ? 'İzinli' : 'Engelli'}`;
+    copy.append(title, detail);
+    const remove = document.createElement('button');
+    remove.className = 'panel-remove';
+    remove.textContent = '×';
+    remove.title = 'Kararı kaldır';
+    remove.addEventListener('click', async () => {
+      state.permissions = await action('remove-permission', {
+        origin: item.origin,
+        permission: item.permission
+      });
+      renderPanel();
+    });
+    row.append(copy, remove);
+    elements.panelList.append(row);
+  }
+}
+
 function openPanel(mode) {
   panelMode = mode;
   elements.panel.hidden = false;
@@ -156,6 +256,8 @@ elements.bookmark.addEventListener('click', async () => {
 });
 elements.history.addEventListener('click', () => openPanel('history'));
 elements.bookmarks.addEventListener('click', () => openPanel('bookmarks'));
+elements.downloads.addEventListener('click', () => openPanel('downloads'));
+elements.permissions.addEventListener('click', () => openPanel('permissions'));
 elements.panelClose.addEventListener('click', () => { elements.panel.hidden = true; });
 elements.clearHistory.addEventListener('click', async () => {
   state.history = await action('clear-history');
@@ -196,6 +298,16 @@ window.browserAPI.onEvent((event) => {
 window.browserAPI.onHistory((items) => {
   state.history = items;
   if (!elements.panel.hidden && panelMode === 'history') renderPanel();
+});
+window.browserAPI.onDownload((item) => {
+  const existing = state.downloads.findIndex((download) => download.id === item.id);
+  if (existing >= 0) state.downloads.splice(existing, 1, item);
+  else state.downloads.unshift(item);
+  if (!elements.panel.hidden && panelMode === 'downloads') renderPanel();
+});
+window.browserAPI.onPermissions((items) => {
+  state.permissions = items;
+  if (!elements.panel.hidden && panelMode === 'permissions') renderPanel();
 });
 
 window.browserAPI.ready().then((initialState) => {

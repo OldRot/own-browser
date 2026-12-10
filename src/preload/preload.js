@@ -5,7 +5,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 const allowedActions = new Set([
   'new-tab', 'close-tab', 'activate-tab', 'navigate', 'go-back', 'go-forward',
   'reload', 'stop', 'toggle-bookmark', 'remove-bookmark', 'clear-history',
-  'get-history', 'open-external', 'window-minimize', 'window-maximize', 'window-close'
+  'get-history', 'list-permissions', 'remove-permission', 'cancel-download',
+  'open-external', 'window-minimize', 'window-maximize', 'window-close'
 ]);
 
 contextBridge.exposeInMainWorld('browserAPI', {
@@ -28,5 +29,15 @@ contextBridge.exposeInMainWorld('browserAPI', {
     const listener = (_event, items) => callback(items);
     ipcRenderer.on('browser:history', listener);
     return () => ipcRenderer.removeListener('browser:history', listener);
+  },
+  onDownload: (callback) => {
+    const listener = (_event, item) => callback(item);
+    ipcRenderer.on('browser:download', listener);
+    return () => ipcRenderer.removeListener('browser:download', listener);
+  },
+  onPermissions: (callback) => {
+    const listener = (_event, items) => callback(items);
+    ipcRenderer.on('browser:permissions', listener);
+    return () => ipcRenderer.removeListener('browser:permissions', listener);
   }
 });
