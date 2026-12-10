@@ -139,6 +139,8 @@ function renderPanel() {
   for (const item of items) {
     const row = document.createElement('div');
     row.className = 'panel-item';
+    row.setAttribute('role', 'button');
+    row.tabIndex = 0;
     const icon = document.createElement('span');
     icon.className = 'panel-item-icon';
     icon.textContent = panelMode === 'bookmarks' ? '★' : '↗';
@@ -168,12 +170,19 @@ function renderPanel() {
       row.append(remove);
     }
 
-    row.addEventListener('click', async () => {
+    const openLibraryItem = async () => {
       const tab = await action('new-tab', { url: item.url });
       if (!tab) return;
       state.activeId = tab.id;
       closePanel({ restoreFocus: false });
       render();
+    };
+    row.addEventListener('click', openLibraryItem);
+    row.addEventListener('keydown', (event) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      if (event.target !== row) return;
+      event.preventDefault();
+      openLibraryItem();
     });
     elements.panelList.append(row);
   }

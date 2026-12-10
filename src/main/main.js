@@ -153,7 +153,14 @@ function configureSession() {
   contents.on('will-download', (_event, item) => {
     const id = crypto.randomUUID();
     downloadRegistry.track(id, item);
-    item.setSaveDialogOptions({ defaultPath: item.getFilename() });
+    const smokeDownloadDirectory = process.env.OWN_BROWSER_SMOKE_TEST === '1'
+      ? process.env.OWN_BROWSER_SMOKE_DOWNLOAD_PATH
+      : null;
+    if (smokeDownloadDirectory) {
+      item.setSavePath(path.join(smokeDownloadDirectory, item.getFilename()));
+    } else {
+      item.setSaveDialogOptions({ defaultPath: item.getFilename() });
+    }
     const sendDownload = (state, terminal = false) => {
       const record = downloadRecord(id, item, state);
       if (terminal) downloadRegistry.finish(id, record);
@@ -206,8 +213,8 @@ function createWindow() {
   });
   mainWindow.loadURL('app://renderer/index.html');
   mainWindow.once('ready-to-show', () => mainWindow.show());
-  mainWindow.webContents.on('will-navigate', (event, url) => {
-    if (!isAllowedShellUrl(url)) event.preventDefault();
+  mainWindow.webContents.on('will-navigate', (event) => {
+    if (!isAllowedShellUrl(event.url)) event.preventDefault();
   });
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   mainWindow.on('resize', () => tabs.layout());

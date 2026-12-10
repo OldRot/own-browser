@@ -8,12 +8,14 @@ Own Browser, Electron ve Chromium tabanlı, odaklı ve güvenli masaüstü web t
 - Kalıcı favoriler, geçmiş ve site izinleri
 - Kamera/mikrofon izinlerinin ayrı kaydedilmesi
 - İndirme ilerleme, duraklatma, devam ettirme, iptal ve tamamlanma durumları
+- Gerçek Chromium indirme akışını dosya baytlarıyla doğrulayan uçtan uca test
 - Çöken web renderer'ının aynı URL ile otomatik kurtarılması
 - Çöken shell renderer'ının sekme ve açık panel state'iyle yeniden yüklenmesi
 - Sertifika hatalarında istek bazlı kullanıcı onayı
 - Sıkılaştırılmış CSP, Electron fuses ve preload IPC allowlist'i
 - Shell navigasyonu ve pencere açma kilidi
-- Klavyeyle kullanılabilir sekmeler, focus yönetimli paneller ve Escape ile panel kapatma
+- Klavyeyle kullanılabilir sekmeler ve kütüphane satırları
+- Focus yönetimli paneller ve Escape ile panel kapatma
 - Sınırlı indirme geçmişi ve doğru pause/resume/interrupted yaşam döngüsü
 - Bozuk JSON verisini yedekleyerek çalışmaya devam eden atomik depolama
 

@@ -87,6 +87,7 @@ button:focus-visible, input:focus-visible { outline: 2px solid var(--amber); out
 .panel-list { display: grid; gap: 7px; margin-top: 14px; }
 .panel-item { display: flex; align-items: center; gap: 10px; padding: 11px; border: 1px solid var(--line-soft); border-radius: 6px; background: rgba(255,255,255,.025); cursor: pointer; }
 .panel-item:hover { border-color: rgba(242,163,60,.5); background: var(--amber-soft); }
+.panel-item:focus-visible { outline: 2px solid var(--amber); outline-offset: 1px; }
 .panel-item-icon { width: 28px; height: 28px; display: grid; place-items: center; border-radius: 5px; color: var(--amber); background: var(--amber-soft); }
 .panel-item-copy { min-width: 0; flex: 1; }
 .panel-item-title, .panel-item-url { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

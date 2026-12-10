@@ -11,6 +11,8 @@ const electron = process.env.OWN_BROWSER_EXECUTABLE || require('electron');
 const projectRoot = path.resolve(__dirname, '..');
 const port = 19500 + Math.floor(Math.random() * 1000);
 const profileDirectory = path.join(os.tmpdir(), `own-browser-smoke-${process.pid}-${Date.now()}`);
+const downloadDirectory = path.join(profileDirectory, 'downloads');
+const downloadFile = path.join(downloadDirectory, 'smoke-download.txt');
 
 function delay(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
@@ -96,9 +98,18 @@ async function terminateProcessTree(child) {
 
 async function main() {
   await fs.mkdir(profileDirectory, { recursive: true });
-  const webServer = http.createServer((_request, response) => {
+  await fs.mkdir(downloadDirectory, { recursive: true });
+  const webServer = http.createServer((request, response) => {
+    if (request.url === '/download') {
+      response.writeHead(200, {
+        'Content-Type': 'application/octet-stream',
+        'Content-Disposition': 'attachment; filename="smoke-download.txt"'
+      });
+      response.end('Own Browser smoke download');
+      return;
+    }
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    response.end('<!doctype html><title>Smoke Test</title><h1>Local smoke target</h1>');
+    response.end('<!doctype html><title>Smoke Test</title><h1>Local smoke target</h1><a id="download" href="/download" download>Download test file</a>');
   });
   await new Promise((resolve, reject) => {
     webServer.once('error', reject);
@@ -111,7 +122,11 @@ async function main() {
     : [projectRoot, `--remote-debugging-port=${port}`, `--user-data-dir=${profileDirectory}`];
   const child = spawn(electron, executableArguments, {
     cwd: projectRoot,
-    env: { ...process.env, OWN_BROWSER_SMOKE_TEST: '1' },
+    env: {
+      ...process.env,
+      OWN_BROWSER_SMOKE_TEST: '1',
+      OWN_BROWSER_SMOKE_DOWNLOAD_PATH: downloadDirectory
+    },
     stdio: ['ignore', 'pipe', 'pipe']
   });
   let stderr = '';
@@ -126,6 +141,20 @@ async function main() {
     assert.ok(webTabId, 'Web sekmesi oluşturulamadı');
     const web = await waitForWebTarget(webUrl);
     assert.equal(await evaluate(web, 'typeof window.browserAPI'), 'undefined', 'Web içeriği preload API sızdırmamalı');
+    await evaluate(web, "document.getElementById('download').click()");
+
+    let completedDownload = null;
+    const downloadDeadline = Date.now() + 10000;
+    while (Date.now() < downloadDeadline) {
+      const downloads = await evaluate(shell, 'window.browserAPI.ready().then((state) => state.downloads)');
+      completedDownload = downloads.find((item) => item.state === 'completed' && item.filename === 'smoke-download.txt');
+      if (completedDownload) break;
+      await delay(250);
+    }
+    assert.ok(completedDownload, 'Gerçek indirme completed durumuna ulaşmadı');
+    assert.equal(completedDownload.receivedBytes, Buffer.byteLength('Own Browser smoke download'));
+    assert.equal(completedDownload.totalBytes, Buffer.byteLength('Own Browser smoke download'));
+    assert.equal(await fs.readFile(downloadFile, 'utf8'), 'Own Browser smoke download');
 
     const downloadPanelState = await evaluate(shell, "document.getElementById('downloads').click(); document.getElementById('panel-title').textContent");
     assert.equal(downloadPanelState, 'İndirmeler');
@@ -194,6 +223,22 @@ async function main() {
     const historyEntries = await evaluate(shell, "window.browserAPI.action('get-history')");
     assert.ok(historyEntries.some((entry) => entry.url === webUrl && entry.title === 'Smoke Test'), 'Geçmiş gerçek başlığı doğru URL ile kaydetmeli');
 
+    const libraryKeyboardResult = await evaluate(shell, `(() => {
+      document.getElementById('history').click();
+      const row = document.querySelector('#panel-list .panel-item');
+      if (!row) return { ok: false };
+      row.focus();
+      row.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+      return { ok: true, role: row.getAttribute('role'), tabIndex: row.tabIndex };
+    })()`);
+    assert.equal(libraryKeyboardResult.ok, true);
+    assert.equal(libraryKeyboardResult.role, 'button');
+    assert.equal(libraryKeyboardResult.tabIndex, 0);
+    await delay(300);
+    const keyboardTabCount = await evaluate(shell, 'window.browserAPI.ready().then((state) => state.tabs.length)');
+    assert.ok(keyboardTabCount >= 3, 'Klavye ile geçmiş satırı yeni sekme açmalı');
+
+    await evaluate(shell, "document.getElementById('history').click()");
     assert.equal(await evaluate(shell, `window.browserAPI.action('smoke-crash-tab', { id: ${JSON.stringify(webTabId)} })`), true);
     const recoveredTab = await waitForTabRecovery(shell, webTabId);
     assert.ok(recoveredTab, 'Çöken web sekmesi yeniden oluşturulmadı');
