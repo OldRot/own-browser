@@ -1,6 +1,6 @@
 # Own Browser — Mimari Harita
 
-> **Durum:** Sürüm 0.21.0 — 0.6 hata sayfaları + find/zoom/oturum/ayarlar özellikleri, TAILLESS FOX arayüz teması ve gerçek (kuyruksuz) logosu, çok-ajanlı denetim ve session-izolasyon düzeltmeleri dahil (bkz. [Yol Haritası](ROADMAP.md))
+> **Durum:** Sürüm 0.22.0 — 0.6 hata sayfaları + find/zoom/oturum/ayarlar özellikleri, TAILLESS FOX arayüz teması ve gerçek (kuyruksuz) logosu, çok-ajanlı denetim ve session-izolasyon düzeltmeleri dahil (bkz. [Yol Haritası](ROADMAP.md))
 > **Son güncelleme:** 13 Aralık 2026
 > **Stack:** Electron 45 + Chromium, Node.js ≥ 22, saf CommonJS JavaScript (build adımı/framework yok)
 
@@ -81,6 +81,7 @@ shell renderer'ın preload üzerinden yaptığı doğrulanmış IPC çağrılar�
 | `src/main/shortcuts.js` | `before-input-event` → tarayıcı kısayolu eşlemesi | `shortcutForInput` | — (saf) |
 | `src/main/session-state.js` | Oturum serileştirme/doğrulama ve zoom sınırı | `serializeTabs`, `parseSession`, `clampZoomLevel` | `url-utils` |
 | `src/main/settings.js` | Ayarlar deposu (arama motoru, tema) | `SettingsStore`, `getSearchTemplate`, `normalizeSettings` | `storage.js` |
+| `src/main/workspaces.js` | Çalışma alanları (en fazla 8 isimli sekme grubu, `workspaces.json`) | `WorkspaceStore`, `normalizeWorkspaces`, `sanitizeWorkspaceName` | `storage.js`, `session-state.js`, `url-utils.js` |
 | `src/preload/preload.js` | `contextBridge` — `browserAPI` | `ready`, `action`, `onState/onEvent/onHistory/onDownload/onPermissions` | electron |
 | `src/renderer/renderer.js` | Shell UI: durum, render, kısayollar, panel focus-trap | — | `window.browserAPI` |
 | `src/renderer/index.html` | Shell işaretlemesi + CSP | — | `styles.css`, `renderer.js` |
@@ -96,7 +97,7 @@ create({url}) → WebContentsView (sandbox'lı) → pencereye ekle → loadURL �
      page-title-updated      → sanitizeTitle → onTitle (geçmiş başlığı)      [own-error:// ise yazma]
      did-start/stop-loading  → loading bayrağı
      did-fail-load           → 0.6: own-error:// sayfasına yönlendir, errorTarget sakla
-     did-update-favicon      → ≤256 KB data:image/(png|jpeg|webp|gif) kabul
+     did-update-favicon      → ≤64 KB data:image/(png|jpeg|webp|gif) kabul
      did-finish-load         → canGoBack/Forward senkronu
      render-process-gone     → 500 ms sonra aynı URL ile YENİ view (kurtarma)
      setWindowOpenHandler    → izinli URL = yeni sekme, değilse dış protokol handler'ı
@@ -242,7 +243,7 @@ Kayıtlar `downloads.json`'a yazılır; açılışta `DownloadRegistry.restore` 
 
 | Komut | Kapsam |
 |---|---|
-| `npm test` | `node --test tests/*.test.js` — URL, izin, depolama, indirme, IPC doğrulama, protokol, crash-recovery, kısayol, oturum ve ayar birim testleri (155 test) |
+| `npm test` | `node --test tests/*.test.js` — URL, izin, depolama, indirme, IPC doğrulama, protokol, crash-recovery, kısayol, oturum, ayar ve çalışma alanı birim testleri (163 test) |
 | GitHub Actions CI | Windows runner'da Node 22 ile `npm ci` + `npm test` (`.github/workflows/ci.yml`); ayrıca manuel paketleme doğrulama akışı (`package.yml`) |
 | `npm run smoke` | Gerçek Electron + CDP üzerinde: yerel HTTP sunucusu, gerçek indirme (bayt doğrulamalı), sekme/shell crash kurtarma, preload izolasyonu |
 | `npm run verify:ui` | Gerçek ekran görüntüsü + viewport taşması, panel ölçüleri, focusable kontrol denetimi |

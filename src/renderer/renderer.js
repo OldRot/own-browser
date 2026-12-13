@@ -1,7 +1,7 @@
 'use strict';
 
 const elementIds = [
-  'tabs', 'new-tab', 'back', 'forward', 'reload', 'home', 'address', 'loading', 'bookmark', 'capture', 'zoom-level', 'address-suggestions',
+  'tabs', 'new-tab', 'back', 'forward', 'reload', 'home', 'address', 'loading', 'bookmark', 'capture', 'zoom-level', 'address-suggestions', 'workspace-chip', 'workspace-name', 'workspace-menu',
   'history', 'bookmarks', 'downloads', 'permissions', 'settings', 'panel', 'panel-title', 'panel-list', 'panel-close',
   'clear-history', 'toast', 'minimize', 'maximize', 'close', 'security-mark',
   'findbar', 'find-input', 'find-count', 'find-prev', 'find-next', 'find-close',
@@ -14,7 +14,7 @@ const elements = Object.fromEntries(elementIds.map((id) => [
 ]));
 
 let state = {
-  tabs: [], activeId: null, bookmarks: [], history: [], downloads: [], permissions: [],
+  tabs: [], activeId: null, bookmarks: [], history: [], downloads: [], permissions: [], workspaces: [], activeWorkspaceId: null,
   settings: { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false, customShortcuts: [], background: 'minimal-fox', animatedBackground: true, memorySaver: false }
 };
 let panelMode = 'bookmarks';
@@ -680,6 +680,7 @@ function renderNow() {
   const previousActiveId = lastActiveId;
   lastActiveId = state.activeId;
   renderTabs();
+  renderWorkspaceChip();
   renderToolbar();
   updateNewTabPage();
   if (activeChanged && !elements.findbar.hidden) {
@@ -1491,6 +1492,165 @@ elements.newtabAddForm.addEventListener('submit', async (event) => {
   }
 });
 
+let renamingWorkspaceId = null;
+
+function renderWorkspaceChip() {
+  const active = (state.workspaces || []).find((ws) => ws.id === state.activeWorkspaceId);
+  const name = active?.name || 'Çalışma alanı';
+  if (elements.workspaceName.textContent !== name) elements.workspaceName.textContent = name;
+}
+
+function closeWorkspaceMenu() {
+  if (elements.workspaceMenu.hidden) return;
+  elements.workspaceMenu.hidden = true;
+  renamingWorkspaceId = null;
+  action('set-tabs-hidden', { hidden: false });
+}
+
+async function renameWorkspace(id, name) {
+  const trimmed = String(name || '').trim();
+  renamingWorkspaceId = null;
+  if (!trimmed) {
+    renderWorkspaceMenu();
+    return;
+  }
+  const result = await action('rename-workspace', { id, name: trimmed });
+  if (result) {
+    state.workspaces = result.workspaces;
+    state.activeWorkspaceId = result.activeWorkspaceId;
+    renderWorkspaceMenu();
+    renderWorkspaceChip();
+  }
+}
+
+async function switchWorkspace(id) {
+  closeWorkspaceMenu();
+  if (id === state.activeWorkspaceId) return;
+  const result = await action('switch-workspace', { id });
+  if (result) {
+    state.workspaces = result.workspaces;
+    state.activeWorkspaceId = result.activeWorkspaceId;
+    renderWorkspaceChip();
+  }
+}
+
+function renderWorkspaceMenu() {
+  elements.workspaceMenu.replaceChildren();
+  for (const ws of state.workspaces || []) {
+    const row = document.createElement('div');
+    row.className = `workspace-item${ws.id === state.activeWorkspaceId ? ' active' : ''}`;
+    if (renamingWorkspaceId === ws.id) {
+      const input = document.createElement('input');
+      input.className = 'workspace-rename-input';
+      input.value = ws.name;
+      input.maxLength = 24;
+      input.setAttribute('aria-label', 'Çalışma alanı adı');
+      input.addEventListener('keydown', (event) => {
+        event.stopPropagation();
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          renameWorkspace(ws.id, input.value);
+        } else if (event.key === 'Escape') {
+          renamingWorkspaceId = null;
+          renderWorkspaceMenu();
+        }
+      });
+      input.addEventListener('blur', () => {
+        if (renamingWorkspaceId === ws.id) renameWorkspace(ws.id, input.value);
+      });
+      row.append(input);
+    } else {
+      const mainBtn = document.createElement('button');
+      mainBtn.type = 'button';
+      mainBtn.className = 'workspace-item-main';
+      mainBtn.textContent = `${ws.id === state.activeWorkspaceId ? '✓ ' : ''}${ws.name}`;
+      mainBtn.title = ws.name;
+      mainBtn.addEventListener('click', () => switchWorkspace(ws.id));
+      const renameBtn = document.createElement('button');
+      renameBtn.type = 'button';
+      renameBtn.className = 'workspace-icon-btn';
+      renameBtn.textContent = '✎';
+      renameBtn.title = 'Yeniden adlandır';
+      renameBtn.setAttribute('aria-label', `${ws.name} çalışma alanını yeniden adlandır`);
+      renameBtn.addEventListener('click', (event) => {
+        event.stopPropagation();
+        renamingWorkspaceId = ws.id;
+        renderWorkspaceMenu();
+        const input = row.querySelector('input');
+        input?.focus();
+        input?.select();
+      });
+      row.append(mainBtn, renameBtn);
+      if ((state.workspaces || []).length > 1) {
+        const deleteBtn = document.createElement('button');
+        deleteBtn.type = 'button';
+        deleteBtn.className = 'workspace-icon-btn';
+        deleteBtn.textContent = '×';
+        deleteBtn.title = 'Çalışma alanını sil';
+        deleteBtn.setAttribute('aria-label', `${ws.name} çalışma alanını sil`);
+        deleteBtn.addEventListener('click', async (event) => {
+          event.stopPropagation();
+          const result = await action('delete-workspace', { id: ws.id });
+          if (result) {
+            state.workspaces = result.workspaces;
+            state.activeWorkspaceId = result.activeWorkspaceId;
+            renderWorkspaceMenu();
+            renderWorkspaceChip();
+          }
+        });
+        row.append(deleteBtn);
+      }
+    }
+    elements.workspaceMenu.append(row);
+  }
+  const form = document.createElement('form');
+  form.className = 'workspace-add-form';
+  const nameInput = document.createElement('input');
+  nameInput.type = 'text';
+  nameInput.maxLength = 24;
+  nameInput.placeholder = 'Yeni çalışma alanı';
+  nameInput.setAttribute('aria-label', 'Yeni çalışma alanı adı');
+  const addBtn = document.createElement('button');
+  addBtn.type = 'submit';
+  addBtn.textContent = 'Ekle';
+  form.append(nameInput, addBtn);
+  form.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    const name = nameInput.value.trim();
+    if (!name) return;
+    const result = await action('create-workspace', { name });
+    if (result?.createdId) {
+      state.workspaces = result.workspaces;
+      state.activeWorkspaceId = result.activeWorkspaceId;
+      await switchWorkspace(result.createdId);
+    } else {
+      showToast('En fazla 8 çalışma alanı olabilir');
+    }
+  });
+  elements.workspaceMenu.append(form);
+}
+
+function toggleWorkspaceMenu() {
+  if (!elements.workspaceMenu.hidden) {
+    closeWorkspaceMenu();
+    return;
+  }
+  renamingWorkspaceId = null;
+  renderWorkspaceMenu();
+  elements.workspaceMenu.hidden = false;
+  // Menü, native sekme görünümlerinin altında kalmasın diye sekmeler gizlenir.
+  action('set-tabs-hidden', { hidden: true });
+}
+
+elements.workspaceChip.addEventListener('click', (event) => {
+  event.stopPropagation();
+  toggleWorkspaceMenu();
+});
+document.addEventListener('pointerdown', (event) => {
+  const wrap = elements.workspaceMenu.parentElement;
+  if (!elements.workspaceMenu.hidden && wrap && !wrap.contains(event.target)) closeWorkspaceMenu();
+}, true);
+
 function closeTabContextMenu() {
   elements.tabContextMenu.hidden = true;
   contextTabId = null;
@@ -1616,6 +1776,11 @@ elements.maximize.addEventListener('click', () => action('window-maximize'));
 elements.close.addEventListener('click', () => action('window-close'));
 
 window.addEventListener('keydown', (event) => {
+  if (!elements.workspaceMenu.hidden && event.key === 'Escape') {
+    event.preventDefault();
+    closeWorkspaceMenu();
+    return;
+  }
   if (!elements.commandPalette.hidden && event.key === 'Escape' && document.activeElement !== elements.commandInput) {
     event.preventDefault();
     closeCommandPalette();
@@ -1736,6 +1901,11 @@ window.browserAPI.onEvent((event) => {
   } else if (event.type === 'bookmarks:updated') {
     state.bookmarks = event.items || [];
     if (!elements.panel.hidden && panelMode === 'bookmarks') renderPanel();
+  } else if (event.type === 'workspaces:updated') {
+    state.workspaces = event.workspaces || [];
+    state.activeWorkspaceId = event.activeWorkspaceId;
+    renderWorkspaceChip();
+    if (!elements.workspaceMenu.hidden) renderWorkspaceMenu();
   } else if (event.type === 'settings:updated') {
     state.settings = event.settings;
     applyTheme();

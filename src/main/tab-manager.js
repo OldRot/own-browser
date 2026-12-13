@@ -394,19 +394,32 @@ class TabManager {
     return this.publicTab(tab);
   }
 
-  close(id) {
-    const tab = this.tabs.get(id);
-    if (!tab || tab.pinned) return false;
-    if (this.splitPartnerId === id) this.splitPartnerId = null;
+  destroyTab(tab, remember = true) {
+    if (this.splitPartnerId === tab.id) this.splitPartnerId = null;
     const closedUrl = tab.errorTarget || tab.url;
-    if (isAllowedUrl(closedUrl) && closedUrl !== 'about:blank') {
+    if (remember && isAllowedUrl(closedUrl) && closedUrl !== 'about:blank') {
       this.closedTabs.push({ url: closedUrl, title: tab.title, zoomLevel: tab.zoomLevel });
       if (this.closedTabs.length > 10) this.closedTabs.shift();
     }
-    this.window.contentView.removeChildView(tab.view);
-    tab.view.webContents.close();
-    this.tabs.delete(id);
-    if (this.activeId === id) {
+    try {
+      this.window.contentView.removeChildView(tab.view);
+    } catch {
+      // View zaten çıkarılmış olabilir.
+    }
+    try {
+      tab.view.webContents.close();
+    } catch {
+      // Yok edilmiş webContents'te close senkron hata verebilir.
+    }
+    this.tabs.delete(tab.id);
+  }
+
+  close(id) {
+    const tab = this.tabs.get(id);
+    if (!tab || tab.pinned) return false;
+    const wasActive = this.activeId === id;
+    this.destroyTab(tab, true);
+    if (wasActive) {
       const remaining = [...this.tabs.values()];
       const next = remaining[remaining.length - 1];
       if (next) this.activate(next.id);
@@ -417,6 +430,38 @@ class TabManager {
     }
     this.persistSession();
     return true;
+  }
+
+  snapshotTabs() {
+    return serializeTabs([...this.tabs.values()], this.activeId);
+  }
+
+  loadSnapshot(snapshot) {
+    const parsed = snapshot && Array.isArray(snapshot.tabs) ? snapshot : { tabs: [], activeIndex: 0 };
+    for (const tab of [...this.tabs.values()]) this.destroyTab(tab, false);
+    this.closedTabs = [];
+    this.splitPartnerId = null;
+    this.activeId = null;
+    const entries = parsed.tabs.length
+      ? parsed.tabs
+      : [{ url: 'about:blank', title: 'Yeni sekme', zoomLevel: 0, pinned: false }];
+    const created = entries.map((entry) => this.create({
+      url: entry.url,
+      zoomLevel: entry.zoomLevel,
+      pinned: entry.pinned === true,
+      active: false,
+      title: entry.title
+    }));
+    const activeIndex = Math.min(
+      Math.max(0, Number.isFinite(parsed.activeIndex) ? Math.floor(parsed.activeIndex) : 0),
+      created.length - 1
+    );
+    const active = created[activeIndex] || created[0];
+    if (active) this.activate(active.id);
+    this.layout();
+    this.emitState();
+    this.persistSession();
+    return this.state();
   }
 
   reopenClosedTab() {

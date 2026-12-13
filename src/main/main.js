@@ -18,6 +18,7 @@ const { buildErrorPage, isAllowedShellUrl, resolveRendererAsset } = require('./a
 const { isTrackerRequest, shouldUpgradeToHttps } = require('./privacy');
 const { normalizeWindowState } = require('./window-state');
 const { chromeHistoryRowsToEntries, parseChromeBookmarks } = require('./browser-import');
+const { WorkspaceStore } = require('./workspaces');
 
 const CONTENT_TOP = 128;
 let mainWindow;
@@ -34,6 +35,8 @@ let downloadsWriter = null;
 let shellSession = null;
 let windowStateStore = null;
 let savedWindowState = null;
+let workspaces = null;
+let workspacesWriter = null;
 let quitFlushStarted = false;
 const downloadRegistry = new DownloadRegistry();
 const transientPermissionAllows = new WeakMap();
@@ -104,8 +107,28 @@ function getDownloadsWriter() {
   return downloadsWriter;
 }
 
+function getWorkspacesWriter() {
+  if (!workspacesWriter) {
+    workspacesWriter = new DebouncedWriter(
+      async (value) => {
+        if (value?.id) await workspaces.setTabs(value.id, value.snapshot);
+      },
+      250,
+      (error) => console.error('[storage] çalışma alanları kaydedilemedi:', error)
+    );
+  }
+  return workspacesWriter;
+}
+
 function persistSession(data) {
   getSessionWriter().schedule(data);
+  const activeId = workspaces?.getActive()?.id;
+  if (activeId) getWorkspacesWriter().schedule({ id: activeId, snapshot: data });
+}
+
+function broadcastWorkspaces() {
+  if (!workspaces) return;
+  sendToRenderer('browser:event', { type: 'workspaces:updated', ...workspaces.snapshotList() });
 }
 
 function persistDownloads() {
@@ -144,7 +167,8 @@ async function flushPendingPersists() {
     downloadsWriter.schedule(null);
     pending.push(downloadsWriter.flush());
   }
-  for (const store of [sessionStore, downloadsStore, windowStateStore, history?.store, bookmarks?.store, settings?.store, permissions?.store]) {
+  if (workspacesWriter) pending.push(workspacesWriter.flush());
+  for (const store of [sessionStore, downloadsStore, windowStateStore, workspaces?.store, history?.store, bookmarks?.store, settings?.store, permissions?.store]) {
     if (store?.flush) pending.push(store.flush());
   }
   const results = await Promise.allSettled(pending);
@@ -628,7 +652,8 @@ ipcMain.handle('browser:ready', async (event) => {
     history: historyItems,
     permissions: permissionItems,
     downloads: downloadRegistry.listHistory(),
-    settings: settings?.snapshot() ?? null
+    settings: settings?.snapshot() ?? null,
+    ...(workspaces ? workspaces.snapshotList() : { workspaces: [], activeWorkspaceId: null })
   };
 });
 
@@ -659,6 +684,40 @@ ipcMain.handle('browser:action', async (event, action, payload = {}) => {
     case 'sleep-tab': return tabs.sleepTab(requireId(payload.id));
     case 'set-split-partner': return tabs.setSplitPartner(payload.id == null ? null : requireId(payload.id));
     case 'set-tabs-hidden': return tabs.setTabsSuppressed(payload.hidden === true);
+    case 'switch-workspace': {
+      const targetId = requireId(payload.id);
+      const current = workspaces.getActive();
+      if (current && current.id !== targetId) {
+        await workspaces.setTabs(current.id, tabs.snapshotTabs());
+      }
+      const target = workspaces.getById(targetId);
+      if (!target) return workspaces.snapshotList();
+      await workspaces.setActive(targetId);
+      tabs.loadSnapshot(target);
+      broadcastWorkspaces();
+      return workspaces.snapshotList();
+    }
+    case 'create-workspace': {
+      const created = await workspaces.create(requireString(payload.name, 'Çalışma alanı adı', 24));
+      broadcastWorkspaces();
+      return { ...workspaces.snapshotList(), createdId: created?.id ?? null };
+    }
+    case 'rename-workspace': {
+      const result = await workspaces.rename(requireId(payload.id), requireString(payload.name, 'Çalışma alanı adı', 24));
+      broadcastWorkspaces();
+      return result;
+    }
+    case 'delete-workspace': {
+      const targetId = requireId(payload.id);
+      const wasActive = workspaces.getActive()?.id === targetId;
+      const result = await workspaces.remove(targetId);
+      if (wasActive) {
+        const next = workspaces.getActive();
+        if (next) tabs.loadSnapshot(next);
+      }
+      broadcastWorkspaces();
+      return result;
+    }
     case 'set-left-inset': return tabs.setLeftInset(payload.width);
     case 'import-browser-data': return importBrowserData();
     case 'go-home': return tabs.navigate(requireId(payload.id), getHomeUrl(settings.getSync().homepage));
@@ -833,6 +892,7 @@ app.whenReady().then(async () => {
   sessionStore = new JsonStore(path.join(dataDirectory, 'session.json'), {});
   windowStateStore = new JsonStore(path.join(dataDirectory, 'window-state.json'), {});
   downloadsStore = new JsonStore(path.join(dataDirectory, 'downloads.json'), { items: [] });
+  workspaces = new WorkspaceStore(path.join(dataDirectory, 'workspaces.json'));
   // Bağımsız dosyalar paralel yüklenir; pencere daha erken görünür.
   const [savedDownloads] = await Promise.all([
     downloadsStore.read(),
@@ -841,8 +901,16 @@ app.whenReady().then(async () => {
     sessionStore.read().then((data) => { restoredSession = parseSession(data); }),
     windowStateStore.read().then((data) => {
       savedWindowState = normalizeWindowState(data, screen.getAllDisplays().map((d) => d.workArea));
-    })
+    }),
+    workspaces.load()
   ]);
+  const activeWorkspace = workspaces.getActive();
+  if (activeWorkspace?.tabs?.length) {
+    const parsedWorkspace = parseSession({ version: 1, tabs: activeWorkspace.tabs, activeIndex: activeWorkspace.activeIndex });
+    if (parsedWorkspace) restoredSession = parsedWorkspace;
+  } else if (activeWorkspace && restoredSession?.tabs?.length) {
+    await workspaces.setTabs(activeWorkspace.id, restoredSession);
+  }
   downloadRegistry.restore(Array.isArray(savedDownloads.items) ? savedDownloads.items : []);
   shellSession = session.fromPartition('own-browser-shell');
   registerAppProtocol();

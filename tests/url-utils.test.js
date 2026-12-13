@@ -600,6 +600,34 @@ test('TabManager layout skips unchanged bounds and hidden tabs', () => {
   assert.ok((bInternal.view.boundsCalls || 0) > bCalls);
 });
 
+test('TabManager snapshotTabs/loadSnapshot round-trips and clears closed stack', () => {
+  const { manager } = makeManager();
+  const a = manager.create({ url: 'https://a.example.com/' });
+  const b = manager.create({ url: 'https://b.example.com/', pinned: true });
+  manager.activate(a.id);
+  const snapshot = manager.snapshotTabs();
+  assert.equal(snapshot.tabs.length, 2);
+  assert.equal(snapshot.activeIndex, 0);
+  assert.equal(snapshot.tabs[1].pinned, true);
+
+  // Geri açılabilir sekme biriktir, loadSnapshot'ın temizlediğini doğrula.
+  manager.close(a.id);
+  assert.equal(manager.closedTabs.length, 1);
+
+  const state = manager.loadSnapshot(snapshot);
+  assert.equal(state.tabs.length, 2);
+  assert.equal(manager.closedTabs.length, 0);
+  const restoredActive = state.tabs[state.tabs.findIndex((tab) => tab.id === state.activeId)];
+  assert.equal(restoredActive.url, 'https://a.example.com/');
+  assert.equal(state.tabs.find((tab) => tab.url === 'https://b.example.com/').pinned, true);
+
+  // Boş snapshot tek boş sekmeye düşer.
+  manager.loadSnapshot({ tabs: [], activeIndex: 0 });
+  assert.equal(manager.state().tabs.length, 1);
+  assert.equal(manager.state().tabs[0].url, 'about:blank');
+  assert.ok(b);
+});
+
 test('TabManager memory saver sleeps LRU inactive tabs under memory pressure', () => {
   const { manager } = makeManager();
   const a = manager.create({ url: 'https://a.example.com/' });
