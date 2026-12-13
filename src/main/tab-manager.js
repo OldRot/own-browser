@@ -44,7 +44,7 @@ class TabManager {
     });
   }
 
-  create({ url = 'about:blank', active = true, zoomLevel = 0, title = 'Yeni sekme' } = {}) {
+  create({ url = 'about:blank', active = true, zoomLevel = 0, title = 'Yeni sekme', pinned = false } = {}) {
     const id = crypto.randomUUID();
     const safeUrl = isAllowedUrl(url) ? url : normalizeInput(url, this.searchTemplate());
     const view = this.createView();
@@ -67,13 +67,16 @@ class TabManager {
       errorUrl: null,
       pendingHttpError: null,
       canGoBack: false,
-      canGoForward: false
+      canGoForward: false,
+      pinned: pinned === true,
+      muted: false
     };
     this.tabs.set(id, tab);
     this.window.contentView.addChildView(view);
     view.setVisible(active);
     this.bindEvents(tab);
     if (tab.zoomLevel) view.webContents.setZoomLevel(tab.zoomLevel);
+    if (tab.muted) view.webContents.setAudioMuted(true);
     view.webContents.loadURL(safeUrl).catch(() => {});
     if (active) this.activate(id);
     this.layout();
@@ -295,6 +298,7 @@ class TabManager {
     view.setVisible(tab.id === this.activeId);
     this.bindEvents(tab);
     if (tab.zoomLevel) view.webContents.setZoomLevel(tab.zoomLevel);
+    if (tab.muted) view.webContents.setAudioMuted(true);
     try {
       const result = view.webContents.loadURL(url);
       if (result?.catch) result.catch(() => {});
@@ -343,7 +347,7 @@ class TabManager {
 
   close(id) {
     const tab = this.tabs.get(id);
-    if (!tab) return false;
+    if (!tab || tab.pinned) return false;
     const closedUrl = tab.errorTarget || tab.url;
     if (isAllowedUrl(closedUrl) && closedUrl !== 'about:blank') {
       this.closedTabs.push({ url: closedUrl, title: tab.title, zoomLevel: tab.zoomLevel });
@@ -369,6 +373,56 @@ class TabManager {
     const closed = this.closedTabs.pop();
     if (!closed) return null;
     return this.create({ url: closed.url, zoomLevel: closed.zoomLevel ?? 0 });
+  }
+
+  togglePin(id) {
+    const tab = this.get(id);
+    if (!tab) return null;
+    tab.pinned = !tab.pinned;
+    this.emitState();
+    this.persistSession();
+    return this.publicTab(tab);
+  }
+
+  duplicate(id) {
+    const tab = this.get(id);
+    if (!tab) return null;
+    return this.create({
+      url: tab.errorTarget || tab.url,
+      zoomLevel: tab.zoomLevel,
+      title: tab.title
+    });
+  }
+
+  closeOthers(id) {
+    const keep = this.get(id);
+    if (!keep) return false;
+    for (const otherId of [...this.tabs.keys()]) {
+      if (otherId !== id) this.close(otherId);
+    }
+    this.activate(id);
+    this.persistSession();
+    return true;
+  }
+
+  closeTabsToRight(id) {
+    const ids = [...this.tabs.keys()];
+    const index = ids.indexOf(id);
+    if (index < 0) return false;
+    for (const otherId of ids.slice(index + 1)) this.close(otherId);
+    this.persistSession();
+    return true;
+  }
+
+  setMuted(id, muted) {
+    const tab = this.get(id);
+    const wc = tab?.view.webContents;
+    if (!tab || !wc || wc.isDestroyed()) return null;
+    const next = muted === undefined ? !wc.isAudioMuted() : Boolean(muted);
+    wc.setAudioMuted(next);
+    tab.muted = next;
+    this.emitState();
+    return this.publicTab(tab);
   }
 
   findInPage(id, text, options = {}) {
@@ -505,7 +559,9 @@ class TabManager {
       zoomLevel: tab.zoomLevel,
       errorUrl: tab.errorUrl,
       canGoBack: tab.canGoBack,
-      canGoForward: tab.canGoForward
+      canGoForward: tab.canGoForward,
+      pinned: tab.pinned === true,
+      muted: tab.muted === true
     };
   }
 

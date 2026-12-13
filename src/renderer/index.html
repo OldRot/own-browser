@@ -31,6 +31,7 @@
         <button id="back" class="nav-button" title="Geri (Alt+←)" aria-label="Geri">‹</button>
         <button id="forward" class="nav-button" title="İleri (Alt+→)" aria-label="İleri">›</button>
         <button id="reload" class="nav-button" title="Yenile (Ctrl+R)" aria-label="Yenile">↻</button>
+        <button id="home" class="nav-button" title="Ana sayfa" aria-label="Ana sayfa">⌂</button>
       </div>
       <div class="address-wrap">
         <span id="security-mark" class="security-mark" aria-hidden="true">◆</span>
@@ -38,6 +39,7 @@
         <span id="loading" class="loading-indicator" hidden aria-hidden="true"></span>
         <button id="bookmark" class="address-action" title="Favoriye ekle" aria-label="Favoriye ekle">☆</button>
       </div>
+      <button id="capture" class="tool-button" title="Ekran görüntüsü al" aria-label="Ekran görüntüsü al">◎</button>
       <button id="history" class="tool-button" title="Geçmiş" aria-label="Geçmiş">◷</button>
       <button id="bookmarks" class="tool-button" title="Favoriler" aria-label="Favoriler">▣</button>
       <button id="downloads" class="tool-button" title="İndirmeler" aria-label="İndirmeler">⇩</button>
@@ -55,6 +57,33 @@
   </div>
 
   <main id="content" class="content" aria-label="Web sayfası"></main>
+
+  <section id="newtab-page" class="newtab-page" hidden aria-label="Yeni sekme">
+    <div class="newtab-inner">
+      <img class="newtab-logo" src="assets/logo.png" alt="" width="96" height="96" draggable="false" />
+      <h2>Yeni sekme</h2>
+      <form id="newtab-form" class="newtab-form">
+        <input id="newtab-input" type="text" autocomplete="off" spellcheck="false" aria-label="Ara veya adres yaz" placeholder="Ara veya adres yaz" />
+      </form>
+      <div class="newtab-tiles">
+        <button class="newtab-tile" data-url="https://www.google.com">Google</button>
+        <button class="newtab-tile" data-url="https://www.youtube.com">YouTube</button>
+        <button class="newtab-tile" data-url="https://github.com">GitHub</button>
+        <button class="newtab-tile" data-url="https://tr.wikipedia.org">Wikipedia</button>
+        <button class="newtab-tile" data-url="https://www.bbc.com/turkce">BBC Türkçe</button>
+        <button class="newtab-tile" data-url="https://tailless-fox-archive.onrender.com">Tailless Fox</button>
+      </div>
+    </div>
+  </section>
+
+  <div id="tab-context-menu" class="tab-context-menu" hidden role="menu" aria-label="Sekme menüsü">
+    <button data-menu-action="pin" role="menuitem">Sekmeyi sabitle</button>
+    <button data-menu-action="duplicate" role="menuitem">Sekmeyi çoğalt</button>
+    <button data-menu-action="mute" role="menuitem">Sessize al</button>
+    <button data-menu-action="close-others" role="menuitem">Diğer sekmeleri kapat</button>
+    <button data-menu-action="close-right" role="menuitem">Sağdaki sekmeleri kapat</button>
+    <button data-menu-action="close" role="menuitem">Sekmeyi kapat</button>
+  </div>
 
   <aside id="panel" class="side-panel" hidden role="dialog" aria-modal="true" aria-labelledby="panel-title">
     <div class="panel-header">

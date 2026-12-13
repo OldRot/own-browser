@@ -28,6 +28,8 @@ class FakeWebContents {
   loadURL(url) { this.currentUrl = url; this.loadedUrls.push(url); return Promise.resolve(); }
   setZoomLevel(level) { this.zoomLevel = level; }
   getZoomLevel() { return this.zoomLevel; }
+  setAudioMuted(muted) { this.audioMuted = muted; }
+  isAudioMuted() { return this.audioMuted === true; }
   getURL() { return this.currentUrl; }
   getTitle() { return this.titleText; }
   isDestroyed() { return this.destroyed; }
@@ -481,4 +483,45 @@ test('TabManager panel open shrinks tab bounds so the panel stays visible and cl
   assert.equal(internal.view.bounds.width, 586); // 1000 - (390 panel + 24)
   assert.equal(manager.setPanelOpen(false), false);
   assert.equal(internal.view.bounds.width, 1000);
+});
+
+test('TabManager pin protects from close and duplicate copies the tab', () => {
+  const { manager } = makeManager();
+  const tab = manager.create({ url: 'https://example.com/' });
+  const pinned = manager.togglePin(tab.id);
+  assert.equal(pinned.pinned, true);
+  assert.equal(manager.close(tab.id), false);
+  const copy = manager.duplicate(tab.id);
+  assert.ok(copy);
+  assert.notEqual(copy.id, tab.id);
+  assert.equal(copy.url, 'https://example.com/');
+  assert.equal(copy.pinned, false);
+  assert.equal(manager.togglePin(tab.id).pinned, false);
+  assert.equal(manager.close(tab.id), true);
+});
+
+test('TabManager closeOthers and closeTabsToRight keep pinned tabs', () => {
+  const { manager } = makeManager();
+  const a = manager.create({ url: 'https://a.example.com/' });
+  const b = manager.create({ url: 'https://b.example.com/' });
+  const c = manager.create({ url: 'https://c.example.com/' });
+  manager.togglePin(a.id);
+  assert.equal(manager.closeTabsToRight(a.id), true);
+  assert.deepEqual([...manager.tabs.keys()], [a.id]);
+  const d = manager.create({ url: 'https://d.example.com/' });
+  const e = manager.create({ url: 'https://e.example.com/' });
+  assert.equal(manager.closeOthers(d.id), true);
+  assert.deepEqual([...manager.tabs.keys()].sort(), [a.id, d.id].sort());
+  assert.equal(manager.state().activeId, d.id);
+  assert.ok(b && c && e);
+});
+
+test('TabManager setMuted toggles audio state', () => {
+  const { manager } = makeManager();
+  const tab = manager.create({ url: 'https://example.com/' });
+  const internal = manager.get(tab.id);
+  assert.equal(manager.setMuted(tab.id).muted, true);
+  assert.equal(internal.view.webContents.isAudioMuted(), true);
+  assert.equal(manager.setMuted(tab.id, false).muted, false);
+  assert.equal(internal.view.webContents.isAudioMuted(), false);
 });

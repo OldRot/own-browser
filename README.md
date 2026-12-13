@@ -24,6 +24,9 @@ Own Browser, Electron ve Chromium tabanlı, odaklı ve güvenli masaüstü web t
 - Kalıcı indirme geçmişi
 - Ayarlanabilir arama motoru (Google/Bing/DuckDuckGo) ve koyu/açık tema
 - Web içeriği odaklıyken de çalışan tarayıcı kısayolları
+- Yeni sekme sayfası (logo, arama ve hızlı bağlantılar)
+- Sekme sağ-tık menüsü: sabitleme, çoğaltma, sessize alma, toplu kapatma
+- Ana sayfa düğmesi ve ayarlanabilir ana sayfa; ekran görüntüsü alma; iki aşamalı tarama verisi temizleme
 
 ## Gereksinimler
 

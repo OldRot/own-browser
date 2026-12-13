@@ -1,10 +1,11 @@
 'use strict';
 
 const elementIds = [
-  'tabs', 'new-tab', 'back', 'forward', 'reload', 'address', 'loading', 'bookmark',
+  'tabs', 'new-tab', 'back', 'forward', 'reload', 'home', 'address', 'loading', 'bookmark', 'capture',
   'history', 'bookmarks', 'downloads', 'permissions', 'settings', 'panel', 'panel-title', 'panel-list', 'panel-close',
   'clear-history', 'toast', 'minimize', 'maximize', 'close', 'security-mark',
-  'findbar', 'find-input', 'find-count', 'find-prev', 'find-next', 'find-close'
+  'findbar', 'find-input', 'find-count', 'find-prev', 'find-next', 'find-close',
+  'newtab-page', 'newtab-form', 'newtab-input', 'tab-context-menu'
 ];
 const elements = Object.fromEntries(elementIds.map((id) => [
   id.replace(/-([a-z])/g, (_match, letter) => letter.toUpperCase()),
@@ -13,12 +14,15 @@ const elements = Object.fromEntries(elementIds.map((id) => [
 
 let state = {
   tabs: [], activeId: null, bookmarks: [], history: [], downloads: [], permissions: [],
-  settings: { searchEngine: 'google', theme: 'dark' }
+  settings: { searchEngine: 'google', theme: 'dark', homepage: 'google' }
 };
 let panelMode = 'bookmarks';
 let panelTrigger = null;
 let pendingTabFocus = null;
 let lastActiveId = null;
+let lastNewTabBlank = false;
+let clearDataArmed = false;
+let contextTabId = null;
 let toastTimer;
 
 const action = async (name, payload) => {
@@ -52,7 +56,7 @@ function renderTabs() {
   elements.tabs.replaceChildren();
   for (const tab of state.tabs) {
     const item = document.createElement('div');
-    item.className = `tab${tab.id === state.activeId ? ' active' : ''}`;
+    item.className = `tab${tab.id === state.activeId ? ' active' : ''}${tab.pinned ? ' pinned' : ''}`;
     item.title = tab.title;
     item.dataset.tabId = tab.id;
     item.setAttribute('role', 'tab');
@@ -80,7 +84,15 @@ function renderTabs() {
       action('close-tab', { id: tab.id });
     });
 
-    item.append(icon, title, close);
+    item.append(icon, title);
+    if (tab.muted) {
+      const muted = document.createElement('span');
+      muted.className = 'tab-muted';
+      muted.textContent = '🔇';
+      muted.setAttribute('aria-label', 'Ses kapatılmış');
+      item.append(muted);
+    }
+    item.append(close);
     item.addEventListener('click', () => action('activate-tab', { id: tab.id }));
     item.addEventListener('keydown', (event) => {
       if (event.target !== item) return;
@@ -149,12 +161,21 @@ function renderToolbar() {
   elements.bookmark.setAttribute('aria-label', elements.bookmark.title);
 }
 
+function updateNewTabPage() {
+  const tab = activeTab();
+  const isBlank = Boolean(tab && tab.url === 'about:blank');
+  elements.newtabPage.hidden = !isBlank;
+  if (isBlank && !lastNewTabBlank) elements.newtabInput.focus();
+  lastNewTabBlank = isBlank;
+}
+
 function render() {
   const activeChanged = state.activeId !== lastActiveId;
   const previousActiveId = lastActiveId;
   lastActiveId = state.activeId;
   renderTabs();
   renderToolbar();
+  updateNewTabPage();
   if (activeChanged && !elements.findbar.hidden) {
     clearTimeout(findTimer);
     elements.findCount.textContent = '';
@@ -437,8 +458,43 @@ function renderSettings() {
     ], state.settings.searchEngine, (value) => ({ searchEngine: value })),
     makeSelect('setting-theme', 'Tema', [
       ['dark', 'Koyu'], ['light', 'Açık']
-    ], state.settings.theme, (value) => ({ theme: value }))
+    ], state.settings.theme, (value) => ({ theme: value })),
+    makeSelect('setting-homepage', 'Ana sayfa', [
+      ['google', 'Google'], ['duckduckgo', 'DuckDuckGo'], ['github', 'GitHub'], ['blank', 'Boş sayfa']
+    ], state.settings.homepage || 'google', (value) => ({ homepage: value }))
   );
+
+  const clearRow = document.createElement('div');
+  clearRow.className = 'settings-danger';
+  const clearText = document.createElement('span');
+  clearText.textContent = clearDataArmed
+    ? 'Emin misiniz? Çerezler ve site verileri silinecek.'
+    : 'Çerezler, önbellek ve site verileri';
+  clearRow.append(clearText);
+  if (!clearDataArmed) {
+    const clearBtn = document.createElement('button');
+    clearBtn.type = 'button';
+    clearBtn.textContent = 'Temizle';
+    clearBtn.addEventListener('click', () => { clearDataArmed = true; renderPanel(); });
+    clearRow.append(clearBtn);
+  } else {
+    const confirmBtn = document.createElement('button');
+    confirmBtn.type = 'button';
+    confirmBtn.className = 'confirm-yes';
+    confirmBtn.textContent = 'Evet, temizle';
+    confirmBtn.addEventListener('click', async () => {
+      const result = await action('clear-browsing-data', { confirm: true });
+      clearDataArmed = false;
+      if (result) showToast('Tarama verileri temizlendi');
+      renderPanel();
+    });
+    const cancelBtn = document.createElement('button');
+    cancelBtn.type = 'button';
+    cancelBtn.textContent = 'Vazgeç';
+    cancelBtn.addEventListener('click', () => { clearDataArmed = false; renderPanel(); });
+    clearRow.append(confirmBtn, cancelBtn);
+  }
+  elements.panelList.append(clearRow);
 }
 
 const PANEL_STATE_KEY = 'own-browser-panel-state';
@@ -487,6 +543,7 @@ function updatePanelButtonState() {
 
 function closePanel({ restoreFocus = true } = {}) {
   elements.panel.hidden = true;
+  clearDataArmed = false;
   action('set-panel-open', { open: false });
   updatePanelButtonState();
   writePanelState();
@@ -584,6 +641,69 @@ elements.newTab.addEventListener('click', () => action('new-tab'));
 elements.back.addEventListener('click', () => activeTab() && action('go-back', { id: state.activeId }));
 elements.forward.addEventListener('click', () => activeTab() && action('go-forward', { id: state.activeId }));
 elements.reload.addEventListener('click', () => activeTab() && action('reload', { id: state.activeId }));
+elements.home.addEventListener('click', () => activeTab() && action('go-home', { id: state.activeId }));
+elements.capture.addEventListener('click', async () => {
+  if (!activeTab()) return;
+  const savedPath = await action('capture-page', { id: state.activeId });
+  showToast(savedPath ? 'Ekran görüntüsü kaydedildi' : 'Ekran görüntüsü iptal edildi');
+});
+elements.newtabForm.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const value = elements.newtabInput.value.trim();
+  if (value && activeTab()) {
+    action('navigate', { id: state.activeId, url: value });
+    elements.newtabInput.value = '';
+  }
+});
+document.querySelectorAll('.newtab-tile').forEach((tile) => {
+  tile.addEventListener('click', () => {
+    if (tile.dataset.url && activeTab()) action('navigate', { id: state.activeId, url: tile.dataset.url });
+  });
+});
+
+function closeTabContextMenu() {
+  elements.tabContextMenu.hidden = true;
+  contextTabId = null;
+}
+function openTabContextMenu(tabId, x, y) {
+  const tab = state.tabs.find((item) => item.id === tabId);
+  if (!tab) return;
+  contextTabId = tabId;
+  const pinBtn = elements.tabContextMenu.querySelector('[data-menu-action="pin"]');
+  const muteBtn = elements.tabContextMenu.querySelector('[data-menu-action="mute"]');
+  const closeBtn = elements.tabContextMenu.querySelector('[data-menu-action="close"]');
+  pinBtn.textContent = tab.pinned ? 'Sabiti kaldır' : 'Sekmeyi sabitle';
+  muteBtn.textContent = tab.muted ? 'Sesi aç' : 'Sessize al';
+  closeBtn.disabled = tab.pinned === true;
+  elements.tabContextMenu.hidden = false;
+  const rect = elements.tabContextMenu.getBoundingClientRect();
+  elements.tabContextMenu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - rect.width - 8))}px`;
+  elements.tabContextMenu.style.top = `${Math.max(8, Math.min(y, window.innerHeight - rect.height - 8))}px`;
+  pinBtn.focus();
+}
+elements.tabs.addEventListener('contextmenu', (event) => {
+  const item = event.target.closest?.('[data-tab-id]');
+  if (!item) return;
+  event.preventDefault();
+  openTabContextMenu(item.dataset.tabId, event.clientX, event.clientY);
+});
+elements.tabContextMenu.addEventListener('click', async (event) => {
+  const btn = event.target.closest?.('[data-menu-action]');
+  if (!btn || !contextTabId || btn.disabled) return;
+  const id = contextTabId;
+  const menuAction = btn.dataset.menuAction;
+  closeTabContextMenu();
+  if (menuAction === 'pin') await action('toggle-pin-tab', { id });
+  else if (menuAction === 'duplicate') await action('duplicate-tab', { id });
+  else if (menuAction === 'mute') await action('set-tab-muted', { id });
+  else if (menuAction === 'close-others') await action('close-other-tabs', { id });
+  else if (menuAction === 'close-right') await action('close-tabs-to-right', { id });
+  else if (menuAction === 'close') await action('close-tab', { id });
+});
+document.addEventListener('pointerdown', (event) => {
+  if (!elements.tabContextMenu.hidden && !elements.tabContextMenu.contains(event.target)) closeTabContextMenu();
+}, true);
+window.addEventListener('resize', () => closeTabContextMenu());
 elements.address.addEventListener('keydown', (event) => {
   if (event.key === 'Enter') navigateFromAddress();
   if (event.key === 'Escape') {
@@ -637,6 +757,11 @@ elements.maximize.addEventListener('click', () => action('window-maximize'));
 elements.close.addEventListener('click', () => action('window-close'));
 
 window.addEventListener('keydown', (event) => {
+  if (!elements.tabContextMenu.hidden && event.key === 'Escape') {
+    event.preventDefault();
+    closeTabContextMenu();
+    return;
+  }
   if (!elements.findbar.hidden && event.key === 'Escape' && document.activeElement !== elements.findInput) {
     event.preventDefault();
     closeFindBar();
@@ -750,7 +875,7 @@ window.browserAPI.onPermissions((items) => {
 
 window.browserAPI.ready().then((initialState) => {
   state = { ...state, ...initialState };
-  if (!state.settings) state.settings = { searchEngine: 'google', theme: 'dark' };
+  if (!state.settings) state.settings = { searchEngine: 'google', theme: 'dark', homepage: 'google' };
   applyTheme();
   const panelState = readPanelState();
   if (panelState) {

@@ -6,7 +6,7 @@ const crypto = require('node:crypto');
 const { app, BrowserWindow, ipcMain, protocol, session, shell, dialog, screen, nativeImage } = require('electron');
 const { TabManager } = require('./tab-manager');
 const { BrowserHistory, BookmarkStore, DebouncedWriter, JsonStore } = require('./storage');
-const { SettingsStore, isValidSearchEngine, isValidTheme } = require('./settings');
+const { SettingsStore, getHomeUrl, isValidHomepage, isValidSearchEngine, isValidTheme } = require('./settings');
 const { parseSession } = require('./session-state');
 const { PermissionStore, permissionCheckAllows, permissionCheckKeys, permissionKeys, resolvePermissionOrigin } = require('./permissions');
 const { normalizeDownloadCapabilities } = require('./download-utils');
@@ -408,6 +408,7 @@ function createWindow() {
     const created = restoredSession.tabs.map((entry) => tabs.create({
       url: entry.url,
       zoomLevel: entry.zoomLevel,
+      pinned: entry.pinned === true,
       active: false,
       title: entry.title
     }));
@@ -454,6 +455,39 @@ ipcMain.handle('browser:action', async (event, action, payload = {}) => {
     case 'zoom-out': return tabs.zoomBy(requireId(payload.id), 'out');
     case 'zoom-reset': return tabs.zoomBy(requireId(payload.id), 'reset');
     case 'set-panel-open': return tabs.setPanelOpen(payload.open === true);
+    case 'toggle-pin-tab': return tabs.togglePin(requireId(payload.id));
+    case 'duplicate-tab': return tabs.duplicate(requireId(payload.id));
+    case 'close-other-tabs': return tabs.closeOthers(requireId(payload.id));
+    case 'close-tabs-to-right': return tabs.closeTabsToRight(requireId(payload.id));
+    case 'set-tab-muted': return tabs.setMuted(requireId(payload.id), payload.muted);
+    case 'go-home': return tabs.navigate(requireId(payload.id), getHomeUrl(settings.getSync().homepage));
+    case 'capture-page': {
+      const tab = tabs.get(requireId(payload.id));
+      if (!tab || tab.view.webContents.isDestroyed()) return null;
+      const image = await tab.view.webContents.capturePage();
+      const smokePath = process.env.OWN_BROWSER_SMOKE_TEST === '1' ? process.env.OWN_BROWSER_CAPTURE_PATH : null;
+      if (smokePath) {
+        await fs.writeFile(smokePath, image.toPNG());
+        return smokePath;
+      }
+      const result = await dialog.showSaveDialog(mainWindow, {
+        defaultPath: 'own-browser-screenshot.png',
+        filters: [{ name: 'PNG görüntüsü', extensions: ['png'] }]
+      });
+      if (result.canceled || !result.filePath) return null;
+      await fs.writeFile(result.filePath, image.toPNG());
+      return result.filePath;
+    }
+    case 'clear-browsing-data': {
+      if (payload.confirm !== true) throw new Error('Temizlik açık onayı gerektirir');
+      const webSession = session.defaultSession;
+      await webSession.clearStorageData({
+        storages: ['cookies', 'localstorage', 'cachestorage', 'indexdb', 'serviceworkers', 'shadercache']
+      });
+      await webSession.clearCache();
+      await webSession.cookies.flushStore();
+      return true;
+    }
     case 'get-settings': return settings.snapshot();
     case 'update-settings': {
       const patch = {};
@@ -464,6 +498,10 @@ ipcMain.handle('browser:action', async (event, action, payload = {}) => {
       if (payload.theme !== undefined) {
         if (!isValidTheme(payload.theme)) throw new Error('Geçersiz tema');
         patch.theme = payload.theme;
+      }
+      if (payload.homepage !== undefined) {
+        if (!isValidHomepage(payload.homepage)) throw new Error('Geçersiz ana sayfa');
+        patch.homepage = payload.homepage;
       }
       const result = await settings.update(patch);
       mainWindow?.webContents.send('browser:event', { type: 'settings:updated', settings: result });

@@ -161,3 +161,26 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
 .settings-row label { font-size: 12px; font-weight: 700; color: var(--heading); }
 .settings-row select { height: 30px; border: 1px solid var(--line); border-radius: 5px; background: var(--ink); color: var(--text); font-size: 12px; padding: 0 6px; }
+.settings-danger { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font-size: 12px; color: var(--heading); font-weight: 700; }
+.settings-danger button { height: 30px; padding: 0 12px; border: 1px solid var(--danger); border-radius: 5px; background: transparent; color: var(--danger); cursor: pointer; font-weight: 700; font-size: 12px; }
+.settings-danger button:hover { background: var(--danger); color: #ffffff; }
+.settings-danger .confirm-yes { background: var(--danger); color: #ffffff; }
+.settings-danger .confirm-yes:hover { opacity: .88; }
+.tab.pinned { min-width: 38px; max-width: 38px; padding: 0 4px; justify-content: center; }
+.tab.pinned .tab-title, .tab.pinned .tab-close { display: none; }
+.tab-muted { font-size: 10px; flex: 0 0 auto; }
+.newtab-page { position: fixed; z-index: 15; top: var(--header-height); right: 0; bottom: 0; left: 0; overflow: auto; background: var(--ink); display: grid; place-items: center; }
+.newtab-page[hidden] { display: none; }
+.newtab-inner { width: min(680px, calc(100vw - 48px)); padding: 24px 0 48px; text-align: center; }
+.newtab-logo { width: 96px; height: 96px; object-fit: contain; }
+.newtab-inner h2 { margin: 14px 0 18px; font-size: 28px; font-weight: 800; letter-spacing: .5px; color: var(--heading); }
+.newtab-form input { width: 100%; height: 46px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); padding: 0 14px; font-size: 14px; outline: 0; text-align: center; }
+.newtab-form input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.newtab-tiles { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 18px; }
+.newtab-tile { padding: 10px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); cursor: pointer; font-weight: 700; font-size: 13px; transition: border-color .15s ease, background-color .15s ease; }
+.newtab-tile:hover { border-color: var(--accent); background: var(--panel-raised); color: var(--heading); }
+.tab-context-menu { position: fixed; z-index: 40; min-width: 210px; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); box-shadow: 0 14px 36px rgba(0,0,0,.45); }
+.tab-context-menu[hidden] { display: none; }
+.tab-context-menu button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 4px; background: transparent; color: var(--text); cursor: pointer; font-size: 13px; text-align: left; }
+.tab-context-menu button:hover:not(:disabled) { background: var(--panel-raised); color: var(--heading); }
+.tab-context-menu button:disabled { opacity: .4; cursor: default; }

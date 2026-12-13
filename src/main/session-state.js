@@ -50,7 +50,8 @@ function serializeTabs(tabs, activeId) {
     restored.push({
       url,
       title: sanitizeTitle(tab.title) || 'Yeni sekme',
-      zoomLevel: clampZoomLevel(tab.zoomLevel)
+      zoomLevel: clampZoomLevel(tab.zoomLevel),
+      pinned: tab.pinned === true
     });
   }
   const limited = restored.slice(0, MAX_RESTORED_TABS);
@@ -80,7 +81,8 @@ function parseSession(data) {
     tabs.push({
       url,
       title: sanitizeTitle(entry.title) || 'Yeni sekme',
-      zoomLevel: clampZoomLevel(entry.zoomLevel)
+      zoomLevel: clampZoomLevel(entry.zoomLevel),
+      pinned: entry.pinned === true
     });
   }
   if (!tabs.length) return null;

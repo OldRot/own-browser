@@ -8,7 +8,13 @@ const SEARCH_ENGINES = {
   duckduckgo: 'https://html.duckduckgo.com/html/?q='
 };
 const THEMES = new Set(['dark', 'light']);
-const DEFAULT_SETTINGS = { version: 1, searchEngine: 'google', theme: 'dark' };
+const HOMEPAGES = {
+  google: 'https://www.google.com',
+  duckduckgo: 'https://duckduckgo.com',
+  github: 'https://github.com',
+  blank: 'about:blank'
+};
+const DEFAULT_SETTINGS = { version: 1, searchEngine: 'google', theme: 'dark', homepage: 'google' };
 
 function isValidSearchEngine(value) {
   return typeof value === 'string' && Object.hasOwn(SEARCH_ENGINES, value);
@@ -16,6 +22,14 @@ function isValidSearchEngine(value) {
 
 function isValidTheme(value) {
   return THEMES.has(value);
+}
+
+function isValidHomepage(value) {
+  return typeof value === 'string' && Object.hasOwn(HOMEPAGES, value);
+}
+
+function getHomeUrl(homepage) {
+  return HOMEPAGES[isValidHomepage(homepage) ? homepage : DEFAULT_SETTINGS.homepage];
 }
 
 function getSearchTemplate(engine) {
@@ -27,7 +41,8 @@ function normalizeSettings(data) {
   return {
     version: 1,
     searchEngine: isValidSearchEngine(data.searchEngine) ? data.searchEngine : DEFAULT_SETTINGS.searchEngine,
-    theme: isValidTheme(data.theme) ? data.theme : DEFAULT_SETTINGS.theme
+    theme: isValidTheme(data.theme) ? data.theme : DEFAULT_SETTINGS.theme,
+    homepage: isValidHomepage(data.homepage) ? data.homepage : DEFAULT_SETTINGS.homepage
   };
 }
 
@@ -67,7 +82,8 @@ class SettingsStore {
       const next = normalizeSettings({
         ...current,
         ...(isValidSearchEngine(patch.searchEngine) ? { searchEngine: patch.searchEngine } : {}),
-        ...(isValidTheme(patch.theme) ? { theme: patch.theme } : {})
+        ...(isValidTheme(patch.theme) ? { theme: patch.theme } : {}),
+        ...(isValidHomepage(patch.homepage) ? { homepage: patch.homepage } : {})
       });
       await this.store.write(next);
       this.cache = next;
@@ -80,9 +96,12 @@ class SettingsStore {
 
 module.exports = {
   DEFAULT_SETTINGS,
+  HOMEPAGES,
   SEARCH_ENGINES,
   SettingsStore,
+  getHomeUrl,
   getSearchTemplate,
+  isValidHomepage,
   isValidSearchEngine,
   isValidTheme,
   normalizeSettings
