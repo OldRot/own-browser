@@ -5,7 +5,8 @@ const elementIds = [
   'history', 'bookmarks', 'downloads', 'permissions', 'settings', 'panel', 'panel-title', 'panel-list', 'panel-close',
   'clear-history', 'toast', 'minimize', 'maximize', 'close', 'security-mark',
   'findbar', 'find-input', 'find-count', 'find-prev', 'find-next', 'find-close',
-  'newtab-page', 'newtab-form', 'newtab-input', 'tab-context-menu'
+  'newtab-page', 'newtab-form', 'newtab-input', 'tab-context-menu',
+  'command-palette', 'command-input', 'command-list'
 ];
 const elements = Object.fromEntries(elementIds.map((id) => [
   id.replace(/-([a-z])/g, (_match, letter) => letter.toUpperCase()),
@@ -561,6 +562,7 @@ function closePanel({ restoreFocus = true } = {}) {
 }
 
 function openPanel(mode, trigger) {
+  if (!elements.commandPalette.hidden) elements.commandPalette.hidden = true;
   panelMode = mode;
   panelTrigger = trigger ?? panelTrigger;
   elements.panel.hidden = false;
@@ -628,6 +630,7 @@ function runFind({ findNext = false, forward = true } = {}) {
 async function handleShortcut(shortcut, tabId) {
   const targetId = tabId && state.tabs.some((tab) => tab.id === tabId) ? tabId : state.activeId;
   switch (shortcut) {
+    case 'command-palette': openCommandPalette(); return;
     case 'find-in-page': openFindBar(); return;
     case 'new-tab': await action('new-tab'); return;
     case 'reopen-closed-tab': {
@@ -646,6 +649,140 @@ async function handleShortcut(shortcut, tabId) {
     default: return;
   }
 }
+
+const normalizeQuery = (value) => String(value ?? '').toLocaleLowerCase('tr-TR').trim();
+let paletteItems = [];
+let paletteActiveIndex = 0;
+
+function buildCommandItems() {
+  const items = [];
+  if (!activeTab()) return items;
+  const activeId = state.activeId;
+  const add = (label, hint, run) => items.push({ label, hint, run });
+  add('Yeni sekme', 'Ctrl+T', () => action('new-tab'));
+  add('Sekmeyi kapat', 'Ctrl+W', () => action('close-tab', { id: activeId }));
+  add('Sekmeyi çoğalt', '', () => action('duplicate-tab', { id: activeId }));
+  add('Sekmeyi sabitle/kaldır', '', () => action('toggle-pin-tab', { id: activeId }));
+  add('Sekmeyi sessize al/aç', '', () => action('set-tab-muted', { id: activeId }));
+  add('Sekmeyi uyut', '', () => action('sleep-tab', { id: activeId }));
+  add('Ana sayfaya git', '', () => action('go-home', { id: activeId }));
+  add('Sayfada bul', 'Ctrl+F', () => openFindBar());
+  add('Ekran görüntüsü al', '', async () => {
+    const savedPath = await action('capture-page', { id: activeId });
+    showToast(savedPath ? 'Ekran görüntüsü kaydedildi' : 'Ekran görüntüsü iptal edildi');
+  });
+  add('Yakınlaştır', 'Ctrl++', () => action('zoom-in', { id: activeId }));
+  add('Uzaklaştır', 'Ctrl+-', () => action('zoom-out', { id: activeId }));
+  add('Yakınlaştırmayı sıfırla', 'Ctrl+0', () => action('zoom-reset', { id: activeId }));
+  add('Geri git', 'Alt+←', () => action('go-back', { id: activeId }));
+  add('İleri git', 'Alt+→', () => action('go-forward', { id: activeId }));
+  add('Yenile', 'Ctrl+R', () => action('reload', { id: activeId }));
+  add('Geçmiş panelini aç', '', () => openPanel('history', elements.history));
+  add('Favoriler panelini aç', '', () => openPanel('bookmarks', elements.bookmarks));
+  add('İndirmeler panelini aç', '', () => openPanel('downloads', elements.downloads));
+  add('Site izinleri panelini aç', '', () => openPanel('permissions', elements.permissions));
+  add('Ayarları aç', '', () => openPanel('settings', elements.settings));
+  for (const [label, url] of [
+    ['Google aç', 'https://www.google.com'],
+    ['YouTube aç', 'https://www.youtube.com'],
+    ['GitHub aç', 'https://github.com'],
+    ['Wikipedia aç', 'https://tr.wikipedia.org'],
+    ['Tailless Fox sitesini aç', 'https://tailless-fox-archive.onrender.com']
+  ]) {
+    add(label, url, () => action('navigate', { id: activeId, url }));
+  }
+  for (const tab of state.tabs) {
+    add(`Sekme: ${tab.title}`, tab.url, () => action('activate-tab', { id: tab.id }));
+  }
+  for (const bookmark of state.bookmarks) {
+    add(`Yer işareti: ${bookmark.title || bookmark.url}`, bookmark.url, () => action('navigate', { id: activeId, url: bookmark.url }));
+  }
+  return items;
+}
+
+function renderPaletteItems(query = '') {
+  const needle = normalizeQuery(query);
+  const filtered = needle
+    ? paletteItems.filter((item) => normalizeQuery(`${item.label} ${item.hint}`).includes(needle))
+    : paletteItems;
+  if (paletteActiveIndex >= filtered.length) paletteActiveIndex = Math.max(0, filtered.length - 1);
+  elements.commandList.replaceChildren();
+  if (!filtered.length) {
+    const empty = document.createElement('div');
+    empty.className = 'command-empty';
+    empty.textContent = 'Sonuç yok';
+    elements.commandList.append(empty);
+    return filtered;
+  }
+  filtered.forEach((item, index) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `command-item${index === paletteActiveIndex ? ' active' : ''}`;
+    btn.setAttribute('role', 'option');
+    btn.setAttribute('aria-selected', String(index === paletteActiveIndex));
+    const label = document.createElement('span');
+    label.textContent = item.label;
+    const hint = document.createElement('span');
+    hint.className = 'command-hint';
+    hint.textContent = item.hint || '';
+    btn.append(label, hint);
+    btn.addEventListener('click', () => {
+      closeCommandPalette();
+      item.run();
+    });
+    elements.commandList.append(btn);
+  });
+  return filtered;
+}
+
+function openCommandPalette() {
+  if (!elements.commandPalette.hidden) {
+    elements.commandInput.focus();
+    return;
+  }
+  paletteItems = buildCommandItems();
+  paletteActiveIndex = 0;
+  elements.commandPalette.hidden = false;
+  // Palet, yan panel ile aynı sağ şeridi kullanır; sekmeler daraltılır.
+  action('set-panel-open', { open: true });
+  elements.commandInput.value = '';
+  renderPaletteItems('');
+  elements.commandInput.focus();
+  elements.commandInput.select();
+}
+
+function closeCommandPalette() {
+  if (elements.commandPalette.hidden) return;
+  elements.commandPalette.hidden = true;
+  action('set-panel-open', { open: !elements.panel.hidden });
+}
+
+elements.commandInput.addEventListener('input', () => {
+  paletteActiveIndex = 0;
+  renderPaletteItems(elements.commandInput.value);
+});
+elements.commandInput.addEventListener('keydown', (event) => {
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    const filtered = renderPaletteItems(elements.commandInput.value);
+    if (!filtered.length) return;
+    paletteActiveIndex = event.key === 'ArrowDown'
+      ? (paletteActiveIndex + 1) % filtered.length
+      : (paletteActiveIndex - 1 + filtered.length) % filtered.length;
+    renderPaletteItems(elements.commandInput.value);
+  } else if (event.key === 'Enter') {
+    event.preventDefault();
+    const filtered = renderPaletteItems(elements.commandInput.value);
+    const item = filtered[paletteActiveIndex];
+    if (item) {
+      closeCommandPalette();
+      item.run();
+    }
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    closeCommandPalette();
+  }
+});
 
 elements.newTab.addEventListener('click', () => action('new-tab'));
 elements.back.addEventListener('click', () => activeTab() && action('go-back', { id: state.activeId }));
@@ -682,9 +819,11 @@ function openTabContextMenu(tabId, x, y) {
   const pinBtn = elements.tabContextMenu.querySelector('[data-menu-action="pin"]');
   const muteBtn = elements.tabContextMenu.querySelector('[data-menu-action="mute"]');
   const closeBtn = elements.tabContextMenu.querySelector('[data-menu-action="close"]');
+  const splitBtn = elements.tabContextMenu.querySelector('[data-menu-action="split"]');
   pinBtn.textContent = tab.pinned ? 'Sabiti kaldır' : 'Sekmeyi sabitle';
   muteBtn.textContent = tab.muted ? 'Sesi aç' : 'Sessize al';
   closeBtn.disabled = tab.pinned === true;
+  if (splitBtn) splitBtn.textContent = state.splitPartnerId === tabId ? 'Bölünmüş ekranı kapat' : 'Bölünmüş ekranda aç';
   elements.tabContextMenu.hidden = false;
   const rect = elements.tabContextMenu.getBoundingClientRect();
   elements.tabContextMenu.style.left = `${Math.max(8, Math.min(x, window.innerWidth - rect.width - 8))}px`;
@@ -707,6 +846,10 @@ elements.tabContextMenu.addEventListener('click', async (event) => {
   else if (menuAction === 'duplicate') await action('duplicate-tab', { id });
   else if (menuAction === 'mute') await action('set-tab-muted', { id });
   else if (menuAction === 'sleep') await action('sleep-tab', { id });
+  else if (menuAction === 'split') {
+    if (state.splitPartnerId === id) await action('set-split-partner', { id: null });
+    else await action('set-split-partner', { id });
+  }
   else if (menuAction === 'close-others') await action('close-other-tabs', { id });
   else if (menuAction === 'close-right') await action('close-tabs-to-right', { id });
   else if (menuAction === 'close') await action('close-tab', { id });
@@ -768,6 +911,16 @@ elements.maximize.addEventListener('click', () => action('window-maximize'));
 elements.close.addEventListener('click', () => action('window-close'));
 
 window.addEventListener('keydown', (event) => {
+  if (!elements.commandPalette.hidden && event.key === 'Escape' && document.activeElement !== elements.commandInput) {
+    event.preventDefault();
+    closeCommandPalette();
+    return;
+  }
+  if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'k') {
+    event.preventDefault();
+    if (!event.repeat) openCommandPalette();
+    return;
+  }
   if (!elements.tabContextMenu.hidden && event.key === 'Escape') {
     event.preventDefault();
     closeTabContextMenu();

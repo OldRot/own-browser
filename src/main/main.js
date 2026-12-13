@@ -474,6 +474,7 @@ ipcMain.handle('browser:action', async (event, action, payload = {}) => {
     case 'close-tabs-to-right': return tabs.closeTabsToRight(requireId(payload.id));
     case 'set-tab-muted': return tabs.setMuted(requireId(payload.id), payload.muted);
     case 'sleep-tab': return tabs.sleepTab(requireId(payload.id));
+    case 'set-split-partner': return tabs.setSplitPartner(payload.id == null ? null : requireId(payload.id));
     case 'go-home': return tabs.navigate(requireId(payload.id), getHomeUrl(settings.getSync().homepage));
     case 'capture-page': {
       const tab = tabs.get(requireId(payload.id));

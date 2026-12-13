@@ -18,6 +18,7 @@ function shortcutForInput(input) {
   if (!input.control || input.meta) return null;
 
   if (input.alt) return null;
+  if (lower === 'k') return 'command-palette';
   if (input.shift && lower === 't') return 'reopen-closed-tab';
   if (lower === 'f') return 'find-in-page';
   if (lower === 't') return 'new-tab';

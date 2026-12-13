@@ -17,6 +17,7 @@ class TabManager {
     this.activeId = null;
     this.closedTabs = [];
     this.panelOpen = false;
+    this.splitPartnerId = null;
     if (typeof handlers.getTabSleepMinutes === 'function') {
       this.sleepTimer = setInterval(() => this.checkSleepingTabs(), 30000);
       this.sleepTimer.unref?.();
@@ -358,7 +359,14 @@ class TabManager {
       tab.discarding = false;
       this.loadIntoTab(tab, tab.errorTarget || tab.url || 'about:blank');
     }
+    // Bölünmüş ekrandaki sağ sekmeye tıklanınca taraflar yer değiştirir.
+    if (this.splitPartnerId === id && this.activeId && this.activeId !== id && this.tabs.has(this.activeId)) {
+      this.splitPartnerId = this.activeId;
+    }
     for (const item of this.tabs.values()) item.view.setVisible(item.id === id);
+    if (this.splitPartnerId && this.tabs.has(this.splitPartnerId)) {
+      this.tabs.get(this.splitPartnerId).view.setVisible(true);
+    }
     this.activeId = id;
     this.layout();
     this.emitState();
@@ -369,6 +377,7 @@ class TabManager {
   close(id) {
     const tab = this.tabs.get(id);
     if (!tab || tab.pinned) return false;
+    if (this.splitPartnerId === id) this.splitPartnerId = null;
     const closedUrl = tab.errorTarget || tab.url;
     if (isAllowedUrl(closedUrl) && closedUrl !== 'about:blank') {
       this.closedTabs.push({ url: closedUrl, title: tab.title, zoomLevel: tab.zoomLevel });
@@ -591,12 +600,43 @@ class TabManager {
     return this.panelOpen;
   }
 
+  setSplitPartner(id) {
+    if (id == null) {
+      this.splitPartnerId = null;
+    } else {
+      let partnerId = id;
+      if (partnerId === this.activeId) {
+        const other = [...this.tabs.keys()].reverse().find((key) => key !== this.activeId);
+        partnerId = other || null;
+      }
+      if (!partnerId || !this.tabs.has(partnerId)) return null;
+      this.splitPartnerId = partnerId;
+    }
+    for (const item of this.tabs.values()) {
+      item.view.setVisible(item.id === this.activeId || item.id === this.splitPartnerId);
+    }
+    this.layout();
+    this.emitState();
+    return this.splitPartnerId;
+  }
+
   layout() {
     const { width, height } = this.window.getContentBounds();
     const panelInset = this.panelOpen ? Math.min(390, Math.max(0, width - 24)) + 24 : 0;
-    const viewWidth = Math.max(0, width - panelInset);
+    const totalWidth = Math.max(0, width - panelInset);
+    const partner = this.splitPartnerId ? this.tabs.get(this.splitPartnerId) : null;
+    const hasSplit = Boolean(partner && partner.id !== this.activeId);
+    const leftWidth = hasSplit ? Math.floor(totalWidth / 2) : totalWidth;
     for (const tab of this.tabs.values()) {
-      tab.view.setBounds({ x: 0, y: this.contentTop, width: viewWidth, height: Math.max(0, height - this.contentTop) });
+      let x = 0;
+      let viewWidth = totalWidth;
+      if (hasSplit && tab.id === this.activeId) {
+        viewWidth = Math.max(0, leftWidth - 1);
+      } else if (hasSplit && tab.id === partner.id) {
+        x = leftWidth + 1;
+        viewWidth = Math.max(0, totalWidth - leftWidth - 1);
+      }
+      tab.view.setBounds({ x, y: this.contentTop, width: viewWidth, height: Math.max(0, height - this.contentTop) });
     }
   }
 
@@ -621,7 +661,11 @@ class TabManager {
   }
 
   state() {
-    return { tabs: [...this.tabs.values()].map((tab) => this.publicTab(tab)), activeId: this.activeId };
+    return {
+      tabs: [...this.tabs.values()].map((tab) => this.publicTab(tab)),
+      activeId: this.activeId,
+      splitPartnerId: this.splitPartnerId
+    };
   }
 
   emitState() {

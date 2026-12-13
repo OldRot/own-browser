@@ -238,7 +238,7 @@ test('TabManager tolerates unknown tab ids', () => {
   assert.equal(manager.close('yok'), false);
   assert.equal(manager.navigate('yok', 'example.com'), null);
   assert.equal(manager.reload('yok'), false);
-  assert.deepEqual(manager.state(), { tabs: [], activeId: null });
+  assert.deepEqual(manager.state(), { tabs: [], activeId: null, splitPartnerId: null });
 });
 
 test('TabManager.navigate with empty input loads about:blank', () => {
@@ -322,7 +322,7 @@ test('TabManager closing the last tab leaves an empty state that can reopen', ()
   const { manager } = makeManager();
   const tab = manager.create({ url: 'https://example.com/' });
   assert.equal(manager.close(tab.id), true);
-  assert.deepEqual(manager.state(), { tabs: [], activeId: null });
+  assert.deepEqual(manager.state(), { tabs: [], activeId: null, splitPartnerId: null });
   assert.equal(manager.close(tab.id), false);
   const reopened = manager.reopenClosedTab();
   assert.ok(reopened);
@@ -539,6 +539,25 @@ test('TabManager sleepTab unloads inactive tab and activate wakes it', () => {
   manager.activate(first.id);
   assert.equal(firstInternal.discarded, false);
   assert.equal(firstInternal.view.webContents.loadedUrls.at(-1), 'https://example.com/');
+});
+
+test('TabManager split screen lays out halves and swaps on activate', () => {
+  const { manager } = makeManager();
+  const a = manager.create({ url: 'https://a.example.com/' });
+  const b = manager.create({ url: 'https://b.example.com/' });
+  assert.equal(manager.setSplitPartner(a.id), a.id);
+  assert.equal(manager.get(b.id).view.bounds.width, 499);
+  assert.deepEqual({ x: manager.get(a.id).view.bounds.x, w: manager.get(a.id).view.bounds.width }, { x: 501, w: 499 });
+  assert.equal(manager.get(a.id).view.visible, true);
+  manager.activate(a.id);
+  assert.equal(manager.splitPartnerId, b.id);
+  assert.equal(manager.get(a.id).view.bounds.width, 499);
+  assert.equal(manager.get(b.id).view.bounds.x, 501);
+  assert.equal(manager.setSplitPartner(null), null);
+  assert.equal(manager.get(a.id).view.bounds.width, 1000);
+  manager.setSplitPartner(b.id);
+  assert.equal(manager.close(b.id), true);
+  assert.equal(manager.splitPartnerId, null);
 });
 
 test('TabManager checkSleepingTabs sleeps idle unpinned tabs when enabled', () => {

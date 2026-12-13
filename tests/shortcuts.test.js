@@ -8,6 +8,7 @@ const key = (overrides) => ({ type: 'keyDown', key: '', control: false, alt: fal
 
 test('maps browser shortcuts with Ctrl', () => {
   assert.equal(shortcutForInput(key({ key: 'f', control: true })), 'find-in-page');
+  assert.equal(shortcutForInput(key({ key: 'k', control: true })), 'command-palette');
   assert.equal(shortcutForInput(key({ key: 't', control: true })), 'new-tab');
   assert.equal(shortcutForInput(key({ key: 'T', control: true, shift: true })), 'reopen-closed-tab');
   assert.equal(shortcutForInput(key({ key: 'w', control: true })), 'close-tab');

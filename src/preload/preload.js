@@ -11,7 +11,7 @@ const allowedActions = new Set([
   'reopen-closed-tab', 'find-in-page', 'stop-find-in-page',
   'zoom-in', 'zoom-out', 'zoom-reset', 'get-settings', 'update-settings', 'set-panel-open',
   'toggle-pin-tab', 'duplicate-tab', 'close-other-tabs', 'close-tabs-to-right',
-  'set-tab-muted', 'sleep-tab', 'go-home', 'capture-page', 'clear-browsing-data'
+  'set-tab-muted', 'sleep-tab', 'set-split-partner', 'go-home', 'capture-page', 'clear-browsing-data'
 ]);
 
 if (process.env.OWN_BROWSER_SMOKE_TEST === '1') {

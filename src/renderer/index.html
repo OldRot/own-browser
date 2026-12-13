@@ -81,6 +81,7 @@
     <button data-menu-action="duplicate" role="menuitem">Sekmeyi çoğalt</button>
     <button data-menu-action="mute" role="menuitem">Sessize al</button>
     <button data-menu-action="sleep" role="menuitem">Sekmeyi uyut</button>
+    <button data-menu-action="split" role="menuitem">Bölünmüş ekranda aç</button>
     <button data-menu-action="close-others" role="menuitem">Diğer sekmeleri kapat</button>
     <button data-menu-action="close-right" role="menuitem">Sağdaki sekmeleri kapat</button>
     <button data-menu-action="close" role="menuitem">Sekmeyi kapat</button>
@@ -97,6 +98,11 @@
     <div id="panel-list" class="panel-list"></div>
     <button id="clear-history" class="clear-history" hidden>Geçmişi temizle</button>
   </aside>
+
+  <div id="command-palette" class="command-palette" hidden role="dialog" aria-label="Komut paleti">
+    <input id="command-input" type="text" autocomplete="off" spellcheck="false" placeholder="Komut, sekme veya yer işareti ara…" aria-label="Komut ara" />
+    <div id="command-list" class="command-list" role="listbox"></div>
+  </div>
 
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="renderer.js"></script>
