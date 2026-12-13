@@ -18,6 +18,7 @@ class TabManager {
     this.closedTabs = [];
     this.panelOpen = false;
     this.splitPartnerId = null;
+    this.tabsSuppressed = false;
     if (typeof handlers.getTabSleepMinutes === 'function') {
       this.sleepTimer = setInterval(() => this.checkSleepingTabs(), 30000);
       this.sleepTimer.unref?.();
@@ -75,6 +76,7 @@ class TabManager {
       canGoForward: false,
       pinned: pinned === true,
       muted: false,
+      audible: false,
       discarded: false,
       discarding: false,
       lastActiveAt: Date.now()
@@ -172,12 +174,26 @@ class TabManager {
       send('tab:updated', this.publicTab(tab));
       this.persistSession();
     });
+    wc.on('media-started-playing', () => {
+      if (!isCurrentView()) return;
+      tab.audible = true;
+      send('tab:updated', this.publicTab(tab));
+    });
+    wc.on('media-paused', () => {
+      if (!isCurrentView()) return;
+      tab.audible = false;
+      send('tab:updated', this.publicTab(tab));
+    });
     wc.on('before-input-event', (event, input) => {
       if (!isCurrentView()) return;
       const shortcut = shortcutForInput(input);
       if (!shortcut) return;
       event.preventDefault();
       this.handlers.onShortcut?.(shortcut, tab.id);
+    });
+    wc.on('context-menu', (_event, params) => {
+      if (!isCurrentView()) return;
+      this.handlers.onPageContextMenu?.(params, tab);
     });
     wc.on('did-start-loading', () => {
       if (!isCurrentView()) return;
@@ -311,7 +327,7 @@ class TabManager {
     tab.canGoForward = false;
     tab.recoveryScheduled = false;
     this.window.contentView.addChildView(view);
-    view.setVisible(tab.id === this.activeId);
+    this.syncTabVisibility();
     this.bindEvents(tab);
     if (tab.zoomLevel) view.webContents.setZoomLevel(tab.zoomLevel);
     if (tab.muted) view.webContents.setAudioMuted(true);
@@ -363,11 +379,8 @@ class TabManager {
     if (this.splitPartnerId === id && this.activeId && this.activeId !== id && this.tabs.has(this.activeId)) {
       this.splitPartnerId = this.activeId;
     }
-    for (const item of this.tabs.values()) item.view.setVisible(item.id === id);
-    if (this.splitPartnerId && this.tabs.has(this.splitPartnerId)) {
-      this.tabs.get(this.splitPartnerId).view.setVisible(true);
-    }
     this.activeId = id;
+    this.syncTabVisibility();
     this.layout();
     this.emitState();
     this.persistSession();
@@ -517,6 +530,8 @@ class TabManager {
     if (!tab || !wc || wc.isDestroyed()) return null;
     tab.zoomLevel = clampZoomLevel(level);
     wc.setZoomLevel(tab.zoomLevel);
+    // zoom-changed olayına güvenmeden durumu anında yayınla (renderer göstergesi).
+    this.emitState();
     return tab.zoomLevel;
   }
 
@@ -600,6 +615,22 @@ class TabManager {
     return this.panelOpen;
   }
 
+  syncTabVisibility() {
+    for (const item of this.tabs.values()) {
+      item.view.setVisible(
+        !this.tabsSuppressed && (item.id === this.activeId || item.id === this.splitPartnerId)
+      );
+    }
+  }
+
+  // Adres önerileri gibi içerik alanını örten shell katmanları açıkken
+  // sekme görünümleri geçici gizlenir; kapanınca senkron geri gelir.
+  setTabsSuppressed(hidden) {
+    this.tabsSuppressed = hidden === true;
+    this.syncTabVisibility();
+    return this.tabsSuppressed;
+  }
+
   setSplitPartner(id) {
     if (id == null) {
       this.splitPartnerId = null;
@@ -612,9 +643,7 @@ class TabManager {
       if (!partnerId || !this.tabs.has(partnerId)) return null;
       this.splitPartnerId = partnerId;
     }
-    for (const item of this.tabs.values()) {
-      item.view.setVisible(item.id === this.activeId || item.id === this.splitPartnerId);
-    }
+    this.syncTabVisibility();
     this.layout();
     this.emitState();
     return this.splitPartnerId;
@@ -641,6 +670,9 @@ class TabManager {
   }
 
   publicTab(tab) {
+    // zoom-changed olayı anında getZoomFactor() hâlâ eski değeri verebilir;
+    // faktör, seviyeden deterministik türetilir (Chromium: 1.2^level).
+    const zoomFactor = Math.pow(1.2, clampZoomLevel(tab.zoomLevel || 0));
     return {
       id: tab.id,
       title: tab.title,
@@ -656,7 +688,9 @@ class TabManager {
       canGoForward: tab.canGoForward,
       pinned: tab.pinned === true,
       muted: tab.muted === true,
-      discarded: tab.discarded === true
+      audible: tab.audible === true,
+      discarded: tab.discarded === true,
+      zoomFactor
     };
   }
 

@@ -1,7 +1,7 @@
 'use strict';
 
 const elementIds = [
-  'tabs', 'new-tab', 'back', 'forward', 'reload', 'home', 'address', 'loading', 'bookmark', 'capture',
+  'tabs', 'new-tab', 'back', 'forward', 'reload', 'home', 'address', 'loading', 'bookmark', 'capture', 'zoom-level', 'address-suggestions',
   'history', 'bookmarks', 'downloads', 'permissions', 'settings', 'panel', 'panel-title', 'panel-list', 'panel-close',
   'clear-history', 'toast', 'minimize', 'maximize', 'close', 'security-mark',
   'findbar', 'find-input', 'find-count', 'find-prev', 'find-next', 'find-close',
@@ -93,9 +93,21 @@ function renderTabs() {
       muted.textContent = '🔇';
       muted.setAttribute('aria-label', 'Ses kapatılmış');
       item.append(muted);
+    } else if (tab.audible) {
+      const audible = document.createElement('span');
+      audible.className = 'tab-muted';
+      audible.textContent = '🔊';
+      audible.setAttribute('aria-label', 'Ses çalınıyor');
+      item.append(audible);
     }
     item.append(close);
     item.addEventListener('click', () => action('activate-tab', { id: tab.id }));
+    item.addEventListener('auxclick', (event) => {
+      if (event.button === 1 && !tab.pinned) {
+        event.preventDefault();
+        action('close-tab', { id: tab.id });
+      }
+    });
     item.addEventListener('keydown', (event) => {
       if (event.target !== item) return;
       if (event.key === 'Enter' || event.key === ' ') {
@@ -135,6 +147,13 @@ function renderToolbar() {
     elements.address.value = tab?.url === 'about:blank' ? '' : (tab?.url ?? '');
   }
   elements.loading.hidden = !tab?.loading;
+  const isLoading = tab?.loading === true;
+  elements.reload.textContent = isLoading ? '⏹' : '↻';
+  elements.reload.title = isLoading ? 'Durdur' : 'Yenile (Ctrl+R)';
+  elements.reload.setAttribute('aria-label', isLoading ? 'Durdur' : 'Yenile');
+  const zoomPct = tab?.zoomFactor ? Math.round(tab.zoomFactor * 100) : 100;
+  elements.zoomLevel.hidden = !(tab && zoomPct !== 100);
+  elements.zoomLevel.textContent = `%${zoomPct}`;
   const secure = tab?.url?.startsWith('https://') ?? false;
   const insecure = tab?.url?.startsWith('http://') ?? false;
   elements.securityMark.textContent = secure ? '◆' : '◇';
@@ -578,7 +597,88 @@ function focusablePanelElements() {
     .filter((element) => !element.hidden && element.offsetParent !== null);
 }
 
+let suggestionsOpen = false;
+let suggestionItems = [];
+let suggestionActive = -1;
+
+function closeAddressSuggestions() {
+  if (!suggestionsOpen) return;
+  suggestionsOpen = false;
+  elements.addressSuggestions.hidden = true;
+  action('set-tabs-hidden', { hidden: false });
+}
+
+function updateSuggestionHighlight() {
+  elements.addressSuggestions.querySelectorAll('.address-suggestion').forEach((el, index) => {
+    el.classList.toggle('active', index === suggestionActive);
+    el.setAttribute('aria-selected', String(index === suggestionActive));
+  });
+}
+
+function renderAddressSuggestions() {
+  const query = normalizeQuery(elements.address.value);
+  if (!query) {
+    closeAddressSuggestions();
+    return;
+  }
+  const seen = new Set();
+  const items = [];
+  const push = (label, url) => {
+    if (seen.has(url)) return;
+    seen.add(url);
+    items.push({ label, url });
+  };
+  for (const bookmark of state.bookmarks) {
+    if (normalizeQuery(`${bookmark.title || ''} ${bookmark.url}`).includes(query)) push(bookmark.title || bookmark.url, bookmark.url);
+  }
+  for (const entry of state.history) {
+    if (normalizeQuery(`${entry.title || ''} ${entry.url}`).includes(query)) push(entry.title || entry.url, entry.url);
+  }
+  suggestionItems = items.slice(0, 8);
+  if (!suggestionItems.length) {
+    closeAddressSuggestions();
+    return;
+  }
+  suggestionActive = 0;
+  elements.addressSuggestions.replaceChildren();
+  suggestionItems.forEach((item, index) => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = `address-suggestion${index === suggestionActive ? ' active' : ''}`;
+    btn.setAttribute('role', 'option');
+    btn.setAttribute('aria-selected', String(index === suggestionActive));
+    const label = document.createElement('span');
+    label.textContent = item.label;
+    const url = document.createElement('span');
+    url.className = 'suggestion-url';
+    url.textContent = item.url;
+    btn.append(label, url);
+    btn.addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      selectSuggestion(index);
+    });
+    elements.addressSuggestions.append(btn);
+  });
+  if (!suggestionsOpen) {
+    suggestionsOpen = true;
+    // Öneriler içerik alanını örter; native sekme görünümleri geçici gizlenir.
+    action('set-tabs-hidden', { hidden: true });
+  }
+  elements.addressSuggestions.hidden = false;
+}
+
+function selectSuggestion(index) {
+  const item = suggestionItems[index];
+  if (!item || !activeTab()) return;
+  const id = state.activeId;
+  closeAddressSuggestions();
+  elements.address.value = item.url;
+  elements.address.blur();
+  action('navigate', { id, url: item.url });
+}
+
 async function navigateFromAddress() {
+  closeAddressSuggestions();
   const value = elements.address.value.trim();
   if (!value) {
     const tab = activeTab();
@@ -627,6 +727,19 @@ function runFind({ findNext = false, forward = true } = {}) {
   return action('find-in-page', { id: tab.id, text, findNext, forward });
 }
 
+function cycleTab(delta) {
+  if (!state.tabs.length) return;
+  const index = state.tabs.findIndex((tab) => tab.id === state.activeId);
+  const next = state.tabs[((index + delta) % state.tabs.length + state.tabs.length) % state.tabs.length];
+  if (next) action('activate-tab', { id: next.id });
+}
+
+function activateTabByNumber(number) {
+  const index = number === 9 ? state.tabs.length - 1 : number - 1;
+  const tab = state.tabs[index];
+  if (tab) action('activate-tab', { id: tab.id });
+}
+
 async function handleShortcut(shortcut, tabId) {
   const targetId = tabId && state.tabs.some((tab) => tab.id === tabId) ? tabId : state.activeId;
   switch (shortcut) {
@@ -646,7 +759,13 @@ async function handleShortcut(shortcut, tabId) {
     case 'zoom-in': if (targetId) await action('zoom-in', { id: targetId }); return;
     case 'zoom-out': if (targetId) await action('zoom-out', { id: targetId }); return;
     case 'zoom-reset': if (targetId) await action('zoom-reset', { id: targetId }); return;
-    default: return;
+    case 'next-tab': cycleTab(1); return;
+    case 'previous-tab': cycleTab(-1); return;
+    default: {
+      const match = /^activate-tab-([1-9])$/.exec(shortcut);
+      if (match) activateTabByNumber(Number(match[1]));
+      return;
+    }
   }
 }
 
@@ -787,7 +906,12 @@ elements.commandInput.addEventListener('keydown', (event) => {
 elements.newTab.addEventListener('click', () => action('new-tab'));
 elements.back.addEventListener('click', () => activeTab() && action('go-back', { id: state.activeId }));
 elements.forward.addEventListener('click', () => activeTab() && action('go-forward', { id: state.activeId }));
-elements.reload.addEventListener('click', () => activeTab() && action('reload', { id: state.activeId }));
+elements.reload.addEventListener('click', () => {
+  if (!activeTab()) return;
+  if (activeTab().loading) action('stop', { id: state.activeId });
+  else action('reload', { id: state.activeId });
+});
+elements.zoomLevel.addEventListener('click', () => activeTab() && action('zoom-reset', { id: state.activeId }));
 elements.home.addEventListener('click', () => activeTab() && action('go-home', { id: state.activeId }));
 elements.capture.addEventListener('click', async () => {
   if (!activeTab()) return;
@@ -859,15 +983,37 @@ document.addEventListener('pointerdown', (event) => {
 }, true);
 window.addEventListener('resize', () => closeTabContextMenu());
 elements.address.addEventListener('keydown', (event) => {
-  if (event.key === 'Enter') navigateFromAddress();
-  if (event.key === 'Escape') {
+  if (suggestionsOpen && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
     event.preventDefault();
+    if (suggestionItems.length) {
+      suggestionActive = event.key === 'ArrowDown'
+        ? (suggestionActive + 1) % suggestionItems.length
+        : (suggestionActive - 1 + suggestionItems.length) % suggestionItems.length;
+      updateSuggestionHighlight();
+    }
+    return;
+  }
+  if (event.key === 'Enter') {
+    if (suggestionsOpen && suggestionActive >= 0) selectSuggestion(suggestionActive);
+    else navigateFromAddress();
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    closeAddressSuggestions();
     const tab = activeTab();
     elements.address.value = tab?.url === 'about:blank' ? '' : (tab?.url ?? '');
     elements.address.blur();
   }
 });
-elements.address.addEventListener('focus', () => elements.address.select());
+elements.address.addEventListener('input', () => renderAddressSuggestions());
+elements.address.addEventListener('focus', () => {
+  elements.address.select();
+  renderAddressSuggestions();
+});
+elements.address.addEventListener('blur', () => {
+  setTimeout(() => {
+    if (document.activeElement !== elements.address) closeAddressSuggestions();
+  }, 150);
+});
 elements.bookmark.addEventListener('click', async () => {
   if (!activeTab() || elements.bookmark.disabled) return;
   const result = await action('toggle-bookmark', { id: state.activeId });
@@ -919,6 +1065,16 @@ window.addEventListener('keydown', (event) => {
   if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'k') {
     event.preventDefault();
     if (!event.repeat) openCommandPalette();
+    return;
+  }
+  if (event.ctrlKey && event.key === 'Tab') {
+    event.preventDefault();
+    if (!event.repeat) handleShortcut(event.shiftKey ? 'previous-tab' : 'next-tab', state.activeId);
+    return;
+  }
+  if (event.ctrlKey && /^[1-9]$/.test(event.key)) {
+    event.preventDefault();
+    if (!event.repeat) handleShortcut(`activate-tab-${event.key}`, state.activeId);
     return;
   }
   if (!elements.tabContextMenu.hidden && event.key === 'Escape') {
@@ -1016,6 +1172,8 @@ window.browserAPI.onEvent((event) => {
     }
   } else if (event.type === 'shortcut') {
     handleShortcut(event.shortcut, event.tabId);
+  } else if (event.type === 'toast') {
+    showToast(event.message || '');
   } else if (event.type === 'settings:updated') {
     state.settings = event.settings;
     applyTheme();

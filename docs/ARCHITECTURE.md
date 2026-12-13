@@ -1,6 +1,6 @@
 # Own Browser — Mimari Harita
 
-> **Durum:** Sürüm 0.11.0 — 0.6 hata sayfaları + find/zoom/oturum/ayarlar özellikleri, TAILLESS FOX arayüz teması ve gerçek (kuyruksuz) logosu, çok-ajanlı denetim ve session-izolasyon düzeltmeleri dahil (bkz. [Yol Haritası](ROADMAP.md))
+> **Durum:** Sürüm 0.12.0 — 0.6 hata sayfaları + find/zoom/oturum/ayarlar özellikleri, TAILLESS FOX arayüz teması ve gerçek (kuyruksuz) logosu, çok-ajanlı denetim ve session-izolasyon düzeltmeleri dahil (bkz. [Yol Haritası](ROADMAP.md))
 > **Son güncelleme:** 13 Aralık 2026
 > **Stack:** Electron 45 + Chromium, Node.js ≥ 22, saf CommonJS JavaScript (build adımı/framework yok)
 
@@ -221,9 +221,10 @@ Kayıtlar `downloads.json`'a yazılır; açılışta `DownloadRegistry.restore` 
 - **Durum:** tek `state` nesnesi (`tabs, activeId, bookmarks, history, downloads, permissions`); main'den push olaylarıyla güncellenir, DOM `createElement/textContent` ile üretilir (**XSS yüzeyi yok**).
 - **Paneller:** Favoriler / Geçmiş / İndirmeler / Site izinleri / Ayarlar; `Escape` ile kapanır, focus trap + tetikleyiciye focus dönüşü. Panel açıkken `set-panel-open` IPC'si sekmeleri panel genişliği kadar daraltır; aksi hâlde native sekme görünümleri paneli örterdi.
 - **Sayfada bul:** Find çubuğu (Ctrl+F), `found-in-page` sonuç sayacı, Enter/Shift+Enter ile gezinme.
+- **Adres önerileri:** Yazarken geçmiş/yera işareti önerileri (ok tuşları + Enter); öneriler açıkken sekme görünümleri geçici gizlenir (`set-tabs-hidden`). Sekmelerde ses göstergesi (`media-started-playing`), adres çubuğunda yakınlaştırma göstergesi ve yükleme sırasında Durdur düğmesi bulunur. Sayfa sağ-tık menüsü (main, native `Menu`) bağlantı/görsel/seçim/düzenlenebilir alan öğelerini içerir.
 - **Ayarlar:** Arama motoru seçimi (Google/Bing/DuckDuckGo) ve koyu/açık tema; tema CSS değişkenleriyle anında uygulanır ve `settings:updated` olayıyla senkron tutulur.
 - **Crash kurtarma:** Panel modu/açıklığı `sessionStorage`'a yazılır; shell çöküp yeniden yüklenince panel aynı durumla açılır.
-- **Kısayollar:** `Ctrl+T` yeni sekme, `Ctrl+Shift+T` kapalı sekmeyi aç, `Ctrl+W` kapat, `Ctrl+R` yenile, `Ctrl+L` adres çubuğu, `Ctrl+F` sayfada bul, `Ctrl artı/eksi/0` yakınlaştırma, `Alt+←/→` geri/ileri, sekme çubuğunda ok/Home/End ile roving tabindex. Web içeriği odaklıyken kısayollar `before-input-event` ile yakalanıp shell'e iletilir (`shortcuts.js`).
+- **Kısayollar:** `Ctrl+T` yeni sekme, `Ctrl+Shift+T` kapalı sekmeyi aç, `Ctrl+W` kapat, `Ctrl+R` yenile, `Ctrl+L` adres çubuğu, `Ctrl+F` sayfada bul, `Ctrl+K` komut paleti, `Ctrl+Tab`/`Ctrl+Shift+Tab` ve `Ctrl+1-9` sekme geçişi, `Ctrl artı/eksi/0` yakınlaştırma, `Alt+←/→` geri/ileri, sekme çubuğunda ok/Home/End ile roving tabindex, orta-tık ile sekme kapatma. Web içeriği odaklıyken kısayollar `before-input-event` ile yakalanıp shell'e iletilir (`shortcuts.js`).
 
 ## 11. Hata ve Kurtarma Matrisi
 
@@ -241,7 +242,7 @@ Kayıtlar `downloads.json`'a yazılır; açılışta `DownloadRegistry.restore` 
 
 | Komut | Kapsam |
 |---|---|
-| `npm test` | `node --test tests/*.test.js` — URL, izin, depolama, indirme, IPC doğrulama, protokol, crash-recovery, kısayol, oturum ve ayar birim testleri (141 test) |
+| `npm test` | `node --test tests/*.test.js` — URL, izin, depolama, indirme, IPC doğrulama, protokol, crash-recovery, kısayol, oturum ve ayar birim testleri (145 test) |
 | GitHub Actions CI | Windows runner'da Node 22 ile `npm ci` + `npm test` (`.github/workflows/ci.yml`); ayrıca manuel paketleme doğrulama akışı (`package.yml`) |
 | `npm run smoke` | Gerçek Electron + CDP üzerinde: yerel HTTP sunucusu, gerçek indirme (bayt doğrulamalı), sekme/shell crash kurtarma, preload izolasyonu |
 | `npm run verify:ui` | Gerçek ekran görüntüsü + viewport taşması, panel ölçüleri, focusable kontrol denetimi |

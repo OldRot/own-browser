@@ -3,7 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { app, BrowserWindow, ipcMain, protocol, session, shell, dialog, screen, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, session, shell, dialog, screen, nativeImage, Menu, clipboard } = require('electron');
 const { TabManager } = require('./tab-manager');
 const { BrowserHistory, BookmarkStore, DebouncedWriter, JsonStore } = require('./storage');
 const { SettingsStore, getHomeUrl, isValidHomepage, isValidSearchEngine, isValidTabSleepMinutes, isValidTheme } = require('./settings');
@@ -15,6 +15,7 @@ const { isAllowedUrl, isSafeExternalProtocol, normalizeInput, sanitizeTitle } = 
 const { optionalUrl, requireId, requireOrigin, requirePermission, requireString } = require('./ipc-validation');
 const { buildErrorPage, isAllowedShellUrl, resolveRendererAsset } = require('./app-protocol');
 const { isTrackerRequest, shouldUpgradeToHttps } = require('./privacy');
+const { normalizeWindowState } = require('./window-state');
 
 const CONTENT_TOP = 128;
 let mainWindow;
@@ -29,6 +30,8 @@ let restoredSession = null;
 let sessionWriter = null;
 let downloadsWriter = null;
 let shellSession = null;
+let windowStateStore = null;
+let savedWindowState = null;
 let quitFlushStarted = false;
 const downloadRegistry = new DownloadRegistry();
 const transientPermissionAllows = new WeakMap();
@@ -104,7 +107,19 @@ function schedulePersistDownloads(terminal = false) {
   }
 }
 
+function saveWindowState() {
+  if (!windowStateStore || !mainWindow || mainWindow.isDestroyed()) return;
+  try {
+    const maximized = mainWindow.isMaximized();
+    const bounds = maximized ? mainWindow.getNormalBounds() : mainWindow.getBounds();
+    windowStateStore.write({ ...bounds, maximized }).catch(() => {});
+  } catch (error) {
+    console.error('[storage] pencere durumu kaydedilemedi:', error);
+  }
+}
+
 async function flushPendingPersists() {
+  saveWindowState();
   try {
     tabs?.persistSession?.();
   } catch (error) {
@@ -116,7 +131,7 @@ async function flushPendingPersists() {
     downloadsWriter.schedule(null);
     pending.push(downloadsWriter.flush());
   }
-  for (const store of [sessionStore, downloadsStore, history?.store, bookmarks?.store, settings?.store, permissions?.store]) {
+  for (const store of [sessionStore, downloadsStore, windowStateStore, history?.store, bookmarks?.store, settings?.store, permissions?.store]) {
     if (store?.flush) pending.push(store.flush());
   }
   const results = await Promise.allSettled(pending);
@@ -342,13 +357,92 @@ function configureSession() {
   });
 }
 
+async function captureTab(tab) {
+  if (!tab || tab.view.webContents.isDestroyed()) return null;
+  const image = await tab.view.webContents.capturePage();
+  const smokePath = process.env.OWN_BROWSER_SMOKE_TEST === '1' ? process.env.OWN_BROWSER_CAPTURE_PATH : null;
+  if (smokePath) {
+    await fs.writeFile(smokePath, image.toPNG());
+    return smokePath;
+  }
+  const result = await dialog.showSaveDialog(mainWindow, {
+    defaultPath: 'own-browser-screenshot.png',
+    filters: [{ name: 'PNG görüntüsü', extensions: ['png'] }]
+  });
+  if (result.canceled || !result.filePath) return null;
+  await fs.writeFile(result.filePath, image.toPNG());
+  return result.filePath;
+}
+
+function showPageContextMenu(params, tab) {
+  const win = mainWindow;
+  if (!win || win.isDestroyed()) return;
+  const wc = tab.view.webContents;
+  if (wc.isDestroyed()) return;
+  const nav = wc.navigationHistory;
+  const items = [
+    { label: 'Geri', enabled: nav.canGoBack(), click: () => nav.goBack() },
+    { label: 'İleri', enabled: nav.canGoForward(), click: () => nav.goForward() },
+    { label: 'Yenile', click: () => tabs.reload(tab.id) }
+  ];
+  const linkURL = typeof params.linkURL === 'string' ? params.linkURL : '';
+  if (linkURL && isAllowedUrl(linkURL)) {
+    items.push(
+      { type: 'separator' },
+      { label: 'Bağlantıyı yeni sekmede aç', click: () => tabs.create({ url: linkURL }) }
+    );
+  }
+  if (linkURL) {
+    items.push({ label: 'Bağlantıyı kopyala', click: () => clipboard.writeText(linkURL) });
+  }
+  if (params.mediaType === 'image' && params.srcURL) {
+    items.push(
+      { type: 'separator' },
+      { label: 'Görseli kaydet', click: () => wc.downloadURL(params.srcURL) }
+    );
+    if (isAllowedUrl(params.srcURL)) {
+      items.push({ label: 'Görseli yeni sekmede aç', click: () => tabs.create({ url: params.srcURL }) });
+    }
+  }
+  if (params.selectionText) {
+    items.push({ type: 'separator' }, { role: 'copy', label: 'Kopyala' });
+  }
+  if (params.isEditable) {
+    const flags = params.editFlags || {};
+    items.push(
+      { type: 'separator' },
+      { role: 'cut', label: 'Kes', enabled: flags.canCut === true },
+      { role: 'copy', label: 'Kopyala', enabled: flags.canCopy === true },
+      { role: 'paste', label: 'Yapıştır', enabled: flags.canPaste === true },
+      { role: 'selectAll', label: 'Tümünü seç' }
+    );
+  }
+  items.push(
+    { type: 'separator' },
+    { label: tab.muted ? 'Sesi aç' : 'Sessize al', click: () => tabs.setMuted(tab.id) },
+    {
+      label: 'Ekran görüntüsü al',
+      click: () => {
+        captureTab(tab)
+          .then((saved) => sendToRenderer('browser:event', {
+            type: 'toast',
+            message: saved ? 'Ekran görüntüsü kaydedildi' : 'Ekran görüntüsü iptal edildi'
+          }))
+          .catch(() => {});
+      }
+    }
+  );
+  Menu.buildFromTemplate(items).popup({ window: win, x: params.x, y: params.y });
+}
+
 function createWindow() {
   // Pencereyi ekran calisma alanina sigdir: 1440 DIP, olcekli (orn. %125)
   // veya kucuk ekranlarda sag kenardan tasip arac cubugu dugmelerini
   // ekran disina itiyordu (tiklanamazlik raporunun kok nedeni).
-  const workArea = screen.getPrimaryDisplay().workAreaSize;
-  const width = Math.min(1440, workArea.width);
-  const height = Math.min(900, workArea.height);
+  const workArea = screen.getPrimaryDisplay().workArea;
+  const initial = normalizeWindowState(savedWindowState, workArea);
+  const width = initial?.width ?? Math.min(1440, workArea.width);
+  const height = initial?.height ?? Math.min(900, workArea.height);
   // Geliştirme çalıştırmalarında görev çubuğu/Alt+Tab ikonu electron.exe
   // varsayılanı (atom) yerine kendi logomuz olsun; paketli sürümde exe
   // ikonu (icon.ico) zaten logodan üretiliyor.
@@ -356,6 +450,7 @@ function createWindow() {
   mainWindow = new BrowserWindow({
     width,
     height,
+    ...(initial?.x !== undefined ? { x: initial.x, y: initial.y } : {}),
     icon: appIcon.isEmpty() ? undefined : appIcon,
     minWidth: Math.min(900, width),
     minHeight: Math.min(600, height),
@@ -396,8 +491,11 @@ function createWindow() {
     onSessionChange: (data) => persistSession(data),
     onShortcut: (shortcut, tabId) => {
       mainWindow?.webContents.send('browser:event', { type: 'shortcut', shortcut, tabId });
-    }
+    },
+    onPageContextMenu: (params, tab) => showPageContextMenu(params, tab)
   });
+  if (initial?.maximized) mainWindow.maximize();
+  mainWindow.on('close', () => saveWindowState());
   mainWindow.loadURL('app://renderer/index.html');
   const windowForReady = mainWindow;
   windowForReady.once('ready-to-show', () => {
@@ -475,23 +573,12 @@ ipcMain.handle('browser:action', async (event, action, payload = {}) => {
     case 'set-tab-muted': return tabs.setMuted(requireId(payload.id), payload.muted);
     case 'sleep-tab': return tabs.sleepTab(requireId(payload.id));
     case 'set-split-partner': return tabs.setSplitPartner(payload.id == null ? null : requireId(payload.id));
+    case 'set-tabs-hidden': return tabs.setTabsSuppressed(payload.hidden === true);
     case 'go-home': return tabs.navigate(requireId(payload.id), getHomeUrl(settings.getSync().homepage));
     case 'capture-page': {
       const tab = tabs.get(requireId(payload.id));
-      if (!tab || tab.view.webContents.isDestroyed()) return null;
-      const image = await tab.view.webContents.capturePage();
-      const smokePath = process.env.OWN_BROWSER_SMOKE_TEST === '1' ? process.env.OWN_BROWSER_CAPTURE_PATH : null;
-      if (smokePath) {
-        await fs.writeFile(smokePath, image.toPNG());
-        return smokePath;
-      }
-      const result = await dialog.showSaveDialog(mainWindow, {
-        defaultPath: 'own-browser-screenshot.png',
-        filters: [{ name: 'PNG görüntüsü', extensions: ['png'] }]
-      });
-      if (result.canceled || !result.filePath) return null;
-      await fs.writeFile(result.filePath, image.toPNG());
-      return result.filePath;
+      if (!tab) return null;
+      return captureTab(tab);
     }
     case 'clear-browsing-data': {
       if (payload.confirm !== true) throw new Error('Temizlik açık onayı gerektirir');
@@ -640,6 +727,8 @@ app.whenReady().then(async () => {
   await settings.load();
   sessionStore = new JsonStore(path.join(dataDirectory, 'session.json'), {});
   restoredSession = parseSession(await sessionStore.read());
+  windowStateStore = new JsonStore(path.join(dataDirectory, 'window-state.json'), {});
+  savedWindowState = normalizeWindowState(await windowStateStore.read(), screen.getPrimaryDisplay().workArea);
   downloadsStore = new JsonStore(path.join(dataDirectory, 'downloads.json'), { items: [] });
   const savedDownloads = await downloadsStore.read();
   downloadRegistry.restore(Array.isArray(savedDownloads.items) ? savedDownloads.items : []);

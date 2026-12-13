@@ -6,6 +6,13 @@ const { shortcutForInput } = require('../src/main/shortcuts');
 
 const key = (overrides) => ({ type: 'keyDown', key: '', control: false, alt: false, meta: false, shift: false, ...overrides });
 
+test('maps Ctrl+Tab and Ctrl+number tab switching', () => {
+  assert.equal(shortcutForInput(key({ key: 'Tab', control: true })), 'next-tab');
+  assert.equal(shortcutForInput(key({ key: 'Tab', control: true, shift: true })), 'previous-tab');
+  assert.equal(shortcutForInput(key({ key: '2', control: true })), 'activate-tab-2');
+  assert.equal(shortcutForInput(key({ key: '9', control: true })), 'activate-tab-9');
+});
+
 test('maps browser shortcuts with Ctrl', () => {
   assert.equal(shortcutForInput(key({ key: 'f', control: true })), 'find-in-page');
   assert.equal(shortcutForInput(key({ key: 'k', control: true })), 'command-palette');

@@ -194,3 +194,13 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .command-item .command-hint { color: var(--muted); font-family: "JetBrains Mono", "Cascadia Mono", Consolas, monospace; font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .command-item.active { background: var(--panel-raised); border-color: var(--line); }
 .command-empty { padding: 10px; color: var(--muted); font-size: 12px; text-align: center; }
+.zoom-level { width: auto; padding: 0 6px; font-size: 11px; font-family: "JetBrains Mono", "Cascadia Mono", Consolas, monospace; }
+.shell-header:has(.address-suggestions:not([hidden])) { z-index: 30; }
+.address-suggestions { position: absolute; top: calc(100% + 6px); right: 0; left: 0; z-index: 30; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); box-shadow: 0 14px 36px rgba(0,0,0,.45); }
+.address-suggestions[hidden] { display: none; }
+.address-suggestion { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 4px; background: transparent; color: var(--text); cursor: pointer; font-size: 13px; text-align: left; }
+.address-suggestion .suggestion-url { color: var(--muted); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: "JetBrains Mono", "Cascadia Mono", Consolas, monospace; }
+.address-suggestion.active { background: var(--panel-raised); }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
