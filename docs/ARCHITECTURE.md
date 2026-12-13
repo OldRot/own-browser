@@ -1,6 +1,6 @@
 # Own Browser — Mimari Harita
 
-> **Durum:** Sürüm 0.7.0 — 0.6 hata sayfaları + find/zoom/oturum/ayarlar özellikleri dahil (bkz. [Yol Haritası](ROADMAP.md))
+> **Durum:** Sürüm 0.7.1 — 0.6 hata sayfaları + find/zoom/oturum/ayarlar özellikleri ve TAILLESS FOX arayüz teması dahil (bkz. [Yol Haritası](ROADMAP.md))
 > **Son güncelleme:** 13 Aralık 2026
 > **Stack:** Electron 45 + Chromium, Node.js ≥ 22, saf CommonJS JavaScript (build adımı/framework yok)
 
@@ -84,7 +84,7 @@ shell renderer'ın preload üzerinden yaptığı doğrulanmış IPC çağrılar�
 | `src/preload/preload.js` | `contextBridge` — `browserAPI` | `ready`, `action`, `onState/onEvent/onHistory/onDownload/onPermissions` | electron |
 | `src/renderer/renderer.js` | Shell UI: durum, render, kısayollar, panel focus-trap | — | `window.browserAPI` |
 | `src/renderer/index.html` | Shell işaretlemesi + CSP | — | `styles.css`, `renderer.js` |
-| `src/renderer/styles.css` | Shell teması (koyu, `#141311`) | — | — |
+| `src/renderer/styles.css` | Shell teması — TAILLESS FOX arşiv sitesiyle aynı tasarım token'ları (nötr siyah/beyaz, Inter + JetBrains Mono, her zaman koyu header) | — | — |
 
 ## 4. Sekme Yaşam Döngüsü (`tab-manager.js`)
 

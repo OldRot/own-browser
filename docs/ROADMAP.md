@@ -1,6 +1,6 @@
 # Own Browser — Yol Haritası
 
-> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.7.0
+> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.7.1
 > Mimari detaylar: [ARCHITECTURE.md](ARCHITECTURE.md) · Sürüm planları: [`plan/`](../plan)
 
 ## İlkeler
@@ -21,6 +21,7 @@
 | 0.5 | İndirmeler (pause/resume/cancel, bayt doğrulamalı e2e test) + erişilebilir kütüphane satırları | ✅ Yayınlandı |
 | 0.6 | Kurtarılabilir navigasyon hata sayfaları (`own-error://`) | ✅ 0.7.0 içinde tamamlandı |
 | 0.7 | 0.6 + CI/Dependabot + find-in-page, zoom, oturum geri yükleme, kalıcı indirme geçmişi, arama motoru/tema ayarları | ✅ Kod tamamlandı (bkz. aşağıda kalanlar) |
+| 0.7.1 | Arayüz, TAILLESS FOX arşiv sitesinin tasarım diliyle yenilendi (renk token'ları, Inter/JetBrains Mono, tilki amblemi, her zaman koyu header) | ✅ Kod tamamlandı |
 
 > Not: 0.6 ayrı bir installer olarak yayımlanmadı; hata sayfası çalışması, altyapı ve
 > özellik paketiyle birlikte doğrudan **0.7.0** sürümüne alındı.
@@ -83,6 +84,9 @@ yeniden denenebilir bir hata deneyimi. Plan: `plan/feature-browser-errors-0.6.md
 
 ## Değişiklik Kayıtları
 
+- **2026-12-13 (0.7.1):** Shell arayüzü ve hata sayfası, TAILLESS FOX arşiv sitesiyle aynı tasarım
+  token'larına, Inter/JetBrains Mono tipografisine, SCP-style panellere ve tilki amblemine çevrildi;
+  açık temada da header/nav sitenin yaptığı gibi koyu kalır.
 - **2026-12-13:** 0.6 hata sayfaları tamamlandı (HTTP hataları bağlı, crash limiti, izin dialogu varsayılanı).
   0.7 altyapısı (CI, Dependabot, manuel paket akışı) ve 0.8 özellikleri (find, zoom, oturum, kalıcı
   indirmeler, arama motoru/tema ayarları) 0.7.0 sürümüne alındı. Kod imzalama, auto-update ve
