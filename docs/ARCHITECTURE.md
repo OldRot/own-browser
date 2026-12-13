@@ -1,6 +1,6 @@
 # Own Browser — Mimari Harita
 
-> **Durum:** Sürüm 0.5.0 (`main`) + 0.6 hata-sayfası çalışması (bkz. [Yol Haritası](ROADMAP.md))
+> **Durum:** Sürüm 0.7.0 — 0.6 hata sayfaları + find/zoom/oturum/ayarlar özellikleri dahil (bkz. [Yol Haritası](ROADMAP.md))
 > **Son güncelleme:** 13 Aralık 2026
 > **Stack:** Electron 45 + Chromium, Node.js ≥ 22, saf CommonJS JavaScript (build adımı/framework yok)
 
@@ -42,6 +42,9 @@ Bu doküman kodun "neden böyle" sorusunu ve modüllerin birbirine bağımlılı
 │  storage.js ── JsonStore ──┬─ BrowserHistory ──── history.json                  │
 │                            ├─ BookmarkStore ───── bookmarks.json                │
 │  permissions.js ─ PermissionStore (cache'li) ──── permissions.json              │
+│  settings.js ─── SettingsStore ────────────────── settings.json                 │
+│  session-state.js (saf), crash-recovery.js (saf), shortcuts.js (saf)            │
+│  session.json (açık sekmeler) · downloads.json (indirme geçmişi)                │
 │                                                                                  │
 │  url-utils.js (normalize/allowlist) · ipc-validation.js · download-utils.js     │
 └────────▲───────────────────────────────────────▲────────────────────────────────┘
@@ -74,6 +77,10 @@ shell renderer'ın preload üzerinden yaptığı doğrulanmış IPC çağrılar�
 | `src/main/app-protocol.js` | `app://` varlık çözümü, shell URL kontrolü, hata sayfası üretimi (0.6) | `resolveRendererAsset`, `isAllowedShellUrl`, `buildErrorPage/Url`, `escapeHtml` | — (saf) |
 | `src/main/download-registry.js` | Aktif + son indirmeler (bellek içi, 100+100) | `DownloadRegistry` | — |
 | `src/main/download-utils.js` | İndirme durum normalizasyonu | `normalizeDownloadState/Capabilities` | — (saf) |
+| `src/main/crash-recovery.js` | Üst üste çökme kurtarma politikası (limit 3, üstel backoff) | `planRecovery` | — (saf) |
+| `src/main/shortcuts.js` | `before-input-event` → tarayıcı kısayolu eşlemesi | `shortcutForInput` | — (saf) |
+| `src/main/session-state.js` | Oturum serileştirme/doğrulama ve zoom sınırı | `serializeTabs`, `parseSession`, `clampZoomLevel` | `url-utils` |
+| `src/main/settings.js` | Ayarlar deposu (arama motoru, tema) | `SettingsStore`, `getSearchTemplate`, `normalizeSettings` | `storage.js` |
 | `src/preload/preload.js` | `contextBridge` — `browserAPI` | `ready`, `action`, `onState/onEvent/onHistory/onDownload/onPermissions` | electron |
 | `src/renderer/renderer.js` | Shell UI: durum, render, kısayollar, panel focus-trap | — | `window.browserAPI` |
 | `src/renderer/index.html` | Shell işaretlemesi + CSP | — | `styles.css`, `renderer.js` |
@@ -122,10 +129,13 @@ doğrulanır. Kurtarma `recoveryScheduled` bayrağıyla tek seferlik planlanır.
 | `browser:download` | main → renderer | İndirme ilerlemesi/durumu |
 | `browser:permissions` | main → renderer | İzin listesi güncellemeleri |
 
-**Eylemler (21):** `new-tab, close-tab, activate-tab, navigate, go-back, go-forward,
+**Eylemler (29):** `new-tab, close-tab, activate-tab, navigate, go-back, go-forward,
 reload, stop, toggle-bookmark, remove-bookmark, clear-history, open-external,
 get-history, list-permissions, remove-permission, pause/resume/cancel-download,
-window-minimize/maximize/close`.
+window-minimize/maximize/close, reopen-closed-tab, find-in-page, stop-find-in-page,
+zoom-in/out/reset, get-settings, update-settings`.
+Sekmelerden gelen klavye kısayolları `browser:event` üzerinden `{type:'shortcut'}`
+olarak shell'e iletilir; ayar değişiklikleri `{type:'settings:updated'}` olarak yayınlanır.
 Smoke-only (`OWN_BROWSER_SMOKE_TEST=1` iken): `smoke-crash-tab`, `smoke-crash-shell`.
 
 ## 6. Protokoller
@@ -143,13 +153,19 @@ default-src 'none'; style-src 'self'; img-src 'self' data:; script-src 'self';
 object-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; connect-src 'self'
 ```
 
-### 6.3 `own-error://page?…` (0.6 — geliştirme aşamasında)
+### 6.3 `own-error://page?…` (0.6 → 0.7'de yayınlandı)
 
 Ağ hatalarında boş sayfa yerine, kaçışlanmış hedef URL + açıklama + hata kodu gösteren
-statik bir hata sayfası. `buildErrorUrl` yalnızca `http/https` hedef kabul eder;
+statik bir hata sayfası. `buildErrorUrl` yalnızca `http/https` hedef kabul eder ve
+`buildErrorPage` içindeki `safeErrorHref` şema dışı hedefleri `#`e indirger;
 hata navigasyonu geçmişe yazılmaz; "Tekrar dene" ve shell yenileme gerçek hedefe döner.
-**Açık nokta:** `handleHttpError` henüz `session.webRequest`'e bağlı değil — HTTP
-durum hataları (404/500) için bağlantı kurulması 0.6 kabul kriteridir (bkz. ROADMAP).
+
+HTTP durum hataları iki aşamalı yakalanır (yarış koşulunu önlemek için):
+
+1. `webRequest.onHeadersReceived` → `markPendingHttpError`: hata işaretlenir;
+   `did-navigate` ve `page-title-updated` bu sekmeyi geçmişe yazmaz.
+2. `webRequest.onCompleted` → `handleHttpError`: hata sayfasına yönlendirir
+   (`pendingHttpError.handled` ile çift yönlendirme engellenir).
 
 ## 7. Güvenlik Modeli
 
@@ -176,10 +192,14 @@ durum hataları (404/500) için bağlantı kurulması 0.6 kabul kriteridir (bkz.
 | `history.json` | `{ entries: [{id, url, title, visitedAt}] }` | En çok 1000 kayıt; aynı URL tekilleştirilir, gerçek başlık korunur |
 | `bookmarks.json` | `{ items: [{id, url, title, createdAt}] }` | URL ile toggle |
 | `permissions.json` | `{ decisions: [{origin, permission, decision}] }` | `allow/block`; `media:video` / `media:audio` ayrı |
+| `settings.json` | `{ version, searchEngine, theme }` | `google/bing/duckduckgo`, `dark/light`; geçersiz değerler varsayılana düşer |
+| `session.json` | `{ version:1, tabs:[{url,title,zoomLevel}], activeIndex }` | En çok 20 sekme; hata sayfası açıksa gerçek hedef yazılır; startup'ta geri yüklenir |
+| `downloads.json` | `{ items: [{id,filename,receivedBytes,totalBytes,state,canResume}] }` | İndirme geçmişi (son 100); geri yüklenen kayıtlar yeniden başlatılamaz (`canResume:false`) |
 
 Bozuk bir dosya okunursa `.corrupt-<zaman>` adıyla yedelenir ve boş varsayılanla devam edilir
 (çökme yok, veri kaybı sessiz değil — loglanır).
-İndirme geçmişi **bellek içindedir** (kalıcı değildir; 0.8 yol haritasında).
+İndirme durumu da `downloads.json`'a kalıcıdır; yazmalar ilerleme olaylarında
+debounce'lu, terminal durumlarda anlıktır.
 
 ## 9. İndirme Akışı
 
@@ -189,23 +209,27 @@ session will-download → DownloadRegistry.track(id, item) (UUID)
   ├─ item.updated → normalize (progressing→downloading, paused, interrupted) → renderer
   ├─ item.done    → tamamlandı/iptal/kesildi; registry.finish (active'den düş, geçmişte 100 kayıt)
   └─ renderer eylemleri: pause / resume (canResume ise) / cancel
+Kayıtlar `downloads.json`'a yazılır; açılışta `DownloadRegistry.restore` ile geri yüklenir.
 ```
 
 ## 10. Shell Arayüzü (`renderer.js`)
 
 - **Durum:** tek `state` nesnesi (`tabs, activeId, bookmarks, history, downloads, permissions`); main'den push olaylarıyla güncellenir, DOM `createElement/textContent` ile üretilir (**XSS yüzeyi yok**).
-- **Paneller:** Favoriler / Geçmiş / İndirmeler / Site izinleri; `Escape` ile kapanır, focus trap + tetikleyiciye focus dönüşü.
+- **Paneller:** Favoriler / Geçmiş / İndirmeler / Site izinleri / Ayarlar; `Escape` ile kapanır, focus trap + tetikleyiciye focus dönüşü.
+- **Sayfada bul:** Find çubuğu (Ctrl+F), `found-in-page` sonuç sayacı, Enter/Shift+Enter ile gezinme.
+- **Ayarlar:** Arama motoru seçimi (Google/Bing/DuckDuckGo) ve koyu/açık tema; tema CSS değişkenleriyle anında uygulanır ve `settings:updated` olayıyla senkron tutulur.
 - **Crash kurtarma:** Panel modu/açıklığı `sessionStorage`'a yazılır; shell çöküp yeniden yüklenince panel aynı durumla açılır.
-- **Kısayollar:** `Ctrl+T` yeni sekme, `Ctrl+W` kapat, `Ctrl+R` yenile, `Ctrl+L` adres çubuğu, `Alt+←/→` geri/ileri, sekme çubuğunda ok/Home/End ile roving tabindex.
+- **Kısayollar:** `Ctrl+T` yeni sekme, `Ctrl+Shift+T` kapalı sekmeyi aç, `Ctrl+W` kapat, `Ctrl+R` yenile, `Ctrl+L` adres çubuğu, `Ctrl+F` sayfada bul, `Ctrl artı/eksi/0` yakınlaştırma, `Alt+←/→` geri/ileri, sekme çubuğunda ok/Home/End ile roving tabindex. Web içeriği odaklıyken kısayollar `before-input-event` ile yakalanıp shell'e iletilir (`shortcuts.js`).
 
 ## 11. Hata ve Kurtarma Matrisi
 
 | Olay | Davranış |
 |---|---|
-| Sekme renderer çökmesi | Aynı URL, yeni `WebContentsView`, 500 ms gecikme, recovering durumu UI'da |
+| Sekme renderer çökmesi | Aynı URL, yeni `WebContentsView`, üstel backoff (500/1000/2000 ms); üst üste 3 kurtarma başarısız olursa durur, başarılı yükleme sayacı sıfırlar |
 | Shell renderer çökmesi | 500 ms sonra `webContents.reload()` (sekme/panel durumu main'de korunur) |
 | Bozuk JSON verisi | `.corrupt-<zaman>` yedeği + boş varsayılan |
-| Ağ navigasyon hatası | (0.6) `own-error://` hata sayfası; retry gerçek hedefe |
+| Ağ navigasyon hatası | `own-error://` hata sayfası (`did-fail-load`); retry gerçek hedefe |
+| HTTP durum hatası (≥400) | Headers'ta işaretleme + completed'da yönlendirme; geçmişe yazılmaz |
 | Sertifika hatası | Kullanıcı onay dialogu olmadan sayfa açılmaz |
 | Geçersiz IPC payload'ı | Main'de hata fırlatılır, işlem yapılmaz |
 
@@ -213,7 +237,8 @@ session will-download → DownloadRegistry.track(id, item) (UUID)
 
 | Komut | Kapsam |
 |---|---|
-| `npm test` | `node --test tests/*.test.js` — URL, izin, depolama, indirme, IPC doğrulama, protokol birim testleri (53 test) |
+| `npm test` | `node --test tests/*.test.js` — URL, izin, depolama, indirme, IPC doğrulama, protokol, crash-recovery, kısayol, oturum ve ayar birim testleri (70 test) |
+| GitHub Actions CI | Windows runner'da Node 22 ile `npm ci` + `npm test` (`.github/workflows/ci.yml`); ayrıca manuel paketleme doğrulama akışı (`package.yml`) |
 | `npm run smoke` | Gerçek Electron + CDP üzerinde: yerel HTTP sunucusu, gerçek indirme (bayt doğrulamalı), sekme/shell crash kurtarma, preload izolasyonu |
 | `npm run verify:ui` | Gerçek ekran görüntüsü + viewport taşması, panel ölçüleri, focusable kontrol denetimi |
 | `npm run verify:packaged` | Paketlenmiş (`win-unpacked`) uygulamanın smoke'u |
@@ -229,13 +254,12 @@ Sözleşme: `asar: true`, dosyalar yalnızca `src/**/*` + `package.json`, ikon `
 
 ## 14. Bilinen Sınırlamalar ve Teknik Borç
 
-1. `handleHttpError` bağlı değil → HTTP durum hataları kendi hata sayfasını henüz göstermiyor (0.6).
-2. Crash kurtarma sınırsız döngüye girebilir → deneme limiti/backoff gerekli (0.6).
-3. `buildErrorPage` hedef şemasını kendi içinde doğrulamıyor; çağırana güveniyor (0.6 savunma derinliği).
-4. İzin dialogunda varsayılan buton "İzin ver" → reddetme varsayılanı düşünülmeli.
-5. İndirme geçmişi kalıcı değil; JSON dosyaları diskte şifresiz.
-6. `CONTENT_TOP = 128` sabiti; yalnızca Windows hedefi; uzantı/find-in-page/yakınlaştırma/gizli mod yok.
-7. CI ve kod imzalama yok.
+1. **Kalan (0.7 sonrası):** Kod imzalama sertifikası yok (SmartScreen uyarısı); auto-update yok
+   (yeni bağımlılık + imzalı sürüm kanalı gerektirir); yerelleştirme altyapısı yok (UI tr gömülü).
+2. JSON dosyaları diskte şifresizdir (cookie şifreleme fuses ile açık; kullanıcı verisi düz metindir).
+3. `CONTENT_TOP = 128` sabiti; yalnızca Windows hedefi; uzantı, gizli mod, profil ve senkronizasyon yok.
+4. Oturum geri yükleme indirme/zoom durumunu sekme bazında korur ancak form verisi/yerel depo silinmez;
+   geri yüklenen indirme kayıtları yeniden başlatılamaz.
 
 ## 15. Karar Kayıtları (özet)
 

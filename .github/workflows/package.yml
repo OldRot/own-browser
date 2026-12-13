@@ -1,0 +1,27 @@
+name: Package (manual verification build)
+
+# Manuel tetiklenen doğrulama derlemesi. Artefakt yükleme (upload) ve
+# GitHub Release oluşturma bu iş akışında YOKTUR; yayımlama, imzalama
+# sertifikası sağlandığında ayrıca ele alınacak (bkz. docs/ROADMAP.md).
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-unpacked:
+    name: Build win-unpacked
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Run unit tests
+        run: npm test
+      - name: Build unpacked app
+        run: npm run dist
+      - name: Verify Electron fuses
+        run: npm run verify:fuses

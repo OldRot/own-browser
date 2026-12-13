@@ -18,6 +18,12 @@ Own Browser, Electron ve Chromium tabanlı, odaklı ve güvenli masaüstü web t
 - Focus yönetimli paneller ve Escape ile panel kapatma
 - Sınırlı indirme geçmişi ve doğru pause/resume/interrupted yaşam döngüsü
 - Bozuk JSON verisini yedekleyerek çalışmaya devam eden atomik depolama
+- Ağ ve HTTP hatalarında güvenli, yeniden denenebilir hata sayfası (`own-error://`)
+- Sayfada bul (Ctrl+F) ve sekme başına yakınlaştırma (Ctrl artı/eksi/0)
+- Oturum geri yükleme ve kapalı sekmeyi geri açma (Ctrl+Shift+T)
+- Kalıcı indirme geçmişi
+- Ayarlanabilir arama motoru (Google/Bing/DuckDuckGo) ve koyu/açık tema
+- Web içeriği odaklıyken de çalışan tarayıcı kısayolları
 
 ## Gereksinimler
 

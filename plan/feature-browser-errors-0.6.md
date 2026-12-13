@@ -31,8 +31,8 @@ Sürüm 0.6'da başarısız ağ ve HTTP navigasyonlarında boş içerik yerine g
 | TASK-002 | `own-error://` protokolü ve statik hata template'i | ✅ | 2026-10-12 |
 | TASK-003 | TabManager hata navigasyonu ve retry durumu | ✅ | 2026-10-12 |
 | TASK-004 | Shell reload komutunun gerçek hedefi yeniden yüklemesi | ✅ | 2026-10-12 |
-| TASK-005 | Yerel 404 ve bağlantı hatası smoke testleri | ⏳ | — |
-| TASK-006 | Tam test, packaged smoke ve installer doğrulaması | ⬜ | — |
+| TASK-005 | Yerel 404 ve bağlantı hatası smoke testleri | ✅ | 2026-12-13 |
+| TASK-006 | Tam test, packaged smoke ve installer doğrulaması | ⏳ | — |
 | TASK-007 | Sürüm 0.6.0 paketini üretip commit etmek | ⬜ | — |
 
 ## 3. Testing
