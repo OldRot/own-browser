@@ -1,0 +1,40 @@
+name: Release
+
+# Sürüm etiketi (ör. v0.23.0) itildiğinde ya da elle başlatıldığında
+# Windows kurulum dosyasını derler ve GitHub Release olarak yayımlar.
+# Kod imzalama sertifikası (CSC_LINK / CSC_KEY_PASSWORD secret'ları) varsa
+# electron-builder kurulum dosyasını otomatik imzalar; yoksa imzasız derler.
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build and publish installer
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_LINK: ${{ secrets.CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: npx electron-builder --win --publish always

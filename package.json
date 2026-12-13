@@ -1,6 +1,6 @@
 {
   "name": "own-browser",
-  "version": "0.22.0",
+  "version": "0.23.0",
   "private": true,
   "description": "Chromium tabanlı, güvenli ve odaklı masaüstü tarayıcı",
   "author": "Own Browser Team",
@@ -35,8 +35,13 @@
     "appId": "dev.ownbrowser.app",
     "productName": "Own Browser",
     "asar": true,
-    "files": ["src/**/*", "package.json"],
-    "directories": { "output": "release" },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release"
+    },
     "electronFuses": {
       "runAsNode": false,
       "enableCookieEncryption": true,
@@ -46,7 +51,18 @@
       "onlyLoadAppFromAsar": true,
       "grantFileProtocolExtraPrivileges": false
     },
-    "win": { "target": "nsis", "icon": "build/icon.ico" },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "OldRot",
+        "repo": "own-browser",
+        "releaseType": "release"
+      }
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.ico"
+    },
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
@@ -54,5 +70,8 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Own Browser"
     }
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
   }
 }

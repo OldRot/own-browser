@@ -19,6 +19,7 @@ const { isTrackerRequest, shouldUpgradeToHttps } = require('./privacy');
 const { normalizeWindowState } = require('./window-state');
 const { chromeHistoryRowsToEntries, parseChromeBookmarks } = require('./browser-import');
 const { WorkspaceStore } = require('./workspaces');
+const { initAutoUpdates } = require('./updater');
 
 const CONTENT_TOP = 128;
 let mainWindow;
@@ -930,6 +931,7 @@ app.whenReady().then(async () => {
     callback(result?.response === 0);
   });
   createWindow();
+  initAutoUpdates({ isPackaged: app.isPackaged });
   // Ekran kaldırılır/çözünürlük değişirse pencereyi görünür alana geri kıstır.
   screen.on('display-metrics-changed', () => {
     if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isMaximized()) return;

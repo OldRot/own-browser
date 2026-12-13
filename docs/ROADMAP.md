@@ -1,6 +1,6 @@
 # Own Browser — Yol Haritası
 
-> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.22.0
+> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.23.0
 > Mimari detaylar: [ARCHITECTURE.md](ARCHITECTURE.md) · Sürüm planları: [`plan/`](../plan)
 
 ## İlkeler
@@ -86,6 +86,7 @@ yeniden denenebilir bir hata deneyimi. Plan: `plan/feature-browser-errors-0.6.md
 ## Değişiklik Kayıtları
 
 - **2026-12-13 (0.18.0):** Ayarlar dört gruba toplandı (Genel/Görünüm/Gizlilik/Veriler, ipucu metinleriyle); varsayılan arka plan Minimal Tilki oldu (eski castle tercihi taşınır) ve sahne sis/ayla geliştirildi.
+- **2026-12-13 (0.23.0):** Dağıtım hattı — `electron-updater` ile sessiz otomatik güncelleme (yalnızca paketli Windows sürümünde), GitHub Actions etiketli sürüm hattı (`.github/workflows/release.yml`); kod imzalama sertifika secret'larıyla (`CSC_LINK`/`CSC_KEY_PASSWORD`) etkinleşir (bkz. [DISTRIBUTION](DISTRIBUTION.md)). Kalan: sertifika temini.
 - **2026-12-13 (0.22.0):** Çalışma alanları — sekme şeridindeki çiplerden isimli alanlar arasında geçiş (en fazla 8 alan; oluştur/yeniden adlandır/sil/geçiş), her alan kendi sekmelerini `workspaces.json` içinde saklar, açılışta aktif alan geri yüklenir, eski `session.json` ilk alana taşınır.
 - **2026-12-13 (0.21.0):** Hız/kararlılık turu — JsonStore stat-önbelleği, indirme IPC kısmesi (100ms), render birleştirme (setTimeout), sekme DOM imza koruması, shell çökme döngüsü sınırı (60sn'de 3), main-process hata yakalama.
 - **2026-12-13 (0.20.0):** Bellek tasarrufu (serbest bellek <%15'te en eski pasif sekmeleri uyutma) ve çoklu monitör pencere konumu (ikincil ekran konumu korunur, ekran kaldırılınca görünür alana kıstırılır).
