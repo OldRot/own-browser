@@ -5,13 +5,15 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { app, BrowserWindow, ipcMain, protocol, session, shell, dialog } = require('electron');
 const { TabManager } = require('./tab-manager');
-const { BrowserHistory, BookmarkStore } = require('./storage');
+const { BrowserHistory, BookmarkStore, JsonStore } = require('./storage');
+const { SettingsStore, isValidSearchEngine, isValidTheme } = require('./settings');
+const { parseSession } = require('./session-state');
 const { PermissionStore, permissionCheckAllows, permissionCheckKeys, permissionKeys, resolvePermissionOrigin } = require('./permissions');
 const { normalizeDownloadCapabilities } = require('./download-utils');
 const { DownloadRegistry } = require('./download-registry');
 const { isAllowedUrl, isSafeExternalProtocol, normalizeInput, sanitizeTitle } = require('./url-utils');
 const { optionalUrl, requireId, requireOrigin, requirePermission, requireString } = require('./ipc-validation');
-const { isAllowedShellUrl, resolveRendererAsset } = require('./app-protocol');
+const { buildErrorPage, isAllowedShellUrl, resolveRendererAsset } = require('./app-protocol');
 
 const CONTENT_TOP = 128;
 let mainWindow;
@@ -19,6 +21,12 @@ let tabs;
 let history;
 let bookmarks;
 let permissions;
+let settings;
+let sessionStore;
+let downloadsStore;
+let restoredSession = null;
+let sessionPersistTimer = null;
+let downloadPersistTimer = null;
 const downloadRegistry = new DownloadRegistry();
 const transientPermissionAllows = new WeakMap();
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
@@ -32,6 +40,14 @@ protocol.registerSchemesAsPrivileged([
       supportFetchAPI: true,
       corsEnabled: true
     }
+  },
+  {
+    scheme: 'own-error',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true
+    }
   }
 ]);
 
@@ -43,6 +59,30 @@ if (!hasSingleInstanceLock) {
     if (mainWindow.isMinimized()) mainWindow.restore();
     mainWindow.focus();
   });
+}
+
+function persistSession(data) {
+  if (!sessionStore) return;
+  clearTimeout(sessionPersistTimer);
+  sessionPersistTimer = setTimeout(() => {
+    sessionStore.write(data).catch((error) => console.error('[storage] oturum kaydedilemedi:', error));
+  }, 250);
+}
+
+function persistDownloads() {
+  if (!downloadsStore) return;
+  downloadsStore.write({ items: downloadRegistry.listHistory() })
+    .catch((error) => console.error('[storage] indirme geçmişi kaydedilemedi:', error));
+}
+
+function schedulePersistDownloads(terminal = false) {
+  if (!downloadsStore) return;
+  clearTimeout(downloadPersistTimer);
+  if (terminal) {
+    persistDownloads();
+    return;
+  }
+  downloadPersistTimer = setTimeout(persistDownloads, 1000);
 }
 
 function downloadRecord(id, item, state) {
@@ -102,6 +142,16 @@ function registerAppProtocol() {
       headers: { 'Content-Type': contentTypes[path.extname(fileName)] }
     });
   });
+  protocol.handle('own-error', async (request) => {
+    const url = new URL(request.url);
+    const target = url.searchParams.get('target') || '';
+    const description = url.searchParams.get('description') || 'Sayfa yüklenemedi';
+    const code = url.searchParams.get('code') || '';
+    return new Response(buildErrorPage(target, description, code), {
+      status: 200,
+      headers: { 'Content-Type': 'text/html; charset=utf-8' }
+    });
+  });
 }
 
 function configureSession() {
@@ -120,7 +170,7 @@ function configureSession() {
       message: `${keys.map(permissionLabel).join(' ve ')} izni verilsin mi?`,
       detail: origin,
       buttons: ['İzin ver', 'Her zaman izin ver', 'Engelle'],
-      defaultId: 0,
+      defaultId: 2,
       cancelId: 2,
       noLink: true
     });
@@ -165,11 +215,27 @@ function configureSession() {
       const record = downloadRecord(id, item, state);
       if (terminal) downloadRegistry.finish(id, record);
       else downloadRegistry.update(id, record);
+      schedulePersistDownloads(terminal);
       mainWindow?.webContents.send('browser:download', record);
     };
     item.on('updated', (_event, state) => sendDownload(state));
     item.on('done', (_event, state) => sendDownload(state, true));
     sendDownload('progressing');
+  });
+  // HTTP durum hataları (404/500 …) ana frame'deyse hata sayfasına yönlendirilir.
+  // Headers aşamasında işaretlemek, did-navigate'ten önce geçmiş yazımını engeller.
+  contents.webRequest.onHeadersReceived({ urls: ['http://*/*', 'https://*/*'] }, (details, callback) => {
+    if (details.resourceType === 'mainFrame' && details.statusCode >= 400) {
+      const webContentsId = details.webContents?.id ?? details.webContentsId;
+      if (webContentsId) tabs?.markPendingHttpError(webContentsId, details.url, details.statusCode);
+    }
+    callback({});
+  });
+  contents.webRequest.onCompleted({ urls: ['http://*/*', 'https://*/*'] }, (details) => {
+    if (details.resourceType !== 'mainFrame' || details.statusCode < 400) return;
+    const webContentsId = details.webContents?.id ?? details.webContentsId;
+    if (!webContentsId) return;
+    tabs?.handleHttpError(webContentsId, details.url, details.statusCode);
   });
 }
 
@@ -209,6 +275,11 @@ function createWindow() {
       } catch (error) {
         console.error('[protocol] dış uygulama açılamadı:', error);
       }
+    },
+    getSearchTemplate: () => settings?.getSearchTemplateSync(),
+    onSessionChange: (data) => persistSession(data),
+    onShortcut: (shortcut, tabId) => {
+      mainWindow?.webContents.send('browser:event', { type: 'shortcut', shortcut, tabId });
     }
   });
   mainWindow.loadURL('app://renderer/index.html');
@@ -227,7 +298,18 @@ function createWindow() {
   });
   mainWindow.on('closed', () => { mainWindow = null; });
 
-  tabs.create({ url: 'https://www.google.com' });
+  if (restoredSession?.tabs?.length) {
+    const created = restoredSession.tabs.map((entry) => tabs.create({
+      url: entry.url,
+      zoomLevel: entry.zoomLevel,
+      active: false,
+      title: entry.title
+    }));
+    const activeTab = created[restoredSession.activeIndex] || created[0];
+    if (activeTab) tabs.activate(activeTab.id);
+  } else {
+    tabs.create({ url: 'https://www.google.com' });
+  }
 }
 
 ipcMain.handle('browser:ready', async (event) => {
@@ -242,7 +324,8 @@ ipcMain.handle('browser:ready', async (event) => {
     bookmarks: bookmarkItems,
     history: historyItems,
     permissions: permissionItems,
-    downloads: downloadRegistry.listHistory()
+    downloads: downloadRegistry.listHistory(),
+    settings: settings?.snapshot() ?? null
   };
 });
 
@@ -251,6 +334,34 @@ ipcMain.handle('browser:action', async (event, action, payload = {}) => {
   requirePayloadObject(payload);
   switch (action) {
     case 'new-tab': return tabs.create({ url: optionalUrl(payload.url) ?? 'about:blank', active: true });
+    case 'reopen-closed-tab': return tabs.reopenClosedTab();
+    case 'find-in-page': {
+      if (typeof payload.text !== 'string' || payload.text.length > 512) throw new Error('Geçersiz arama metni');
+      return tabs.findInPage(requireId(payload.id), payload.text, {
+        forward: payload.forward !== false,
+        findNext: Boolean(payload.findNext),
+        matchCase: Boolean(payload.matchCase)
+      });
+    }
+    case 'stop-find-in-page': return tabs.stopFindInPage(requireId(payload.id));
+    case 'zoom-in': return tabs.zoomBy(requireId(payload.id), 'in');
+    case 'zoom-out': return tabs.zoomBy(requireId(payload.id), 'out');
+    case 'zoom-reset': return tabs.zoomBy(requireId(payload.id), 'reset');
+    case 'get-settings': return settings.snapshot();
+    case 'update-settings': {
+      const patch = {};
+      if (payload.searchEngine !== undefined) {
+        if (!isValidSearchEngine(payload.searchEngine)) throw new Error('Geçersiz arama motoru');
+        patch.searchEngine = payload.searchEngine;
+      }
+      if (payload.theme !== undefined) {
+        if (!isValidTheme(payload.theme)) throw new Error('Geçersiz tema');
+        patch.theme = payload.theme;
+      }
+      const result = await settings.update(patch);
+      mainWindow?.webContents.send('browser:event', { type: 'settings:updated', settings: result });
+      return result;
+    }
     case 'close-tab': return tabs.close(requireId(payload.id));
     case 'activate-tab': return tabs.activate(requireId(payload.id));
     case 'navigate': return tabs.navigate(requireId(payload.id), requireString(payload.url, 'URL'));
@@ -265,9 +376,7 @@ ipcMain.handle('browser:action', async (event, action, payload = {}) => {
       return true;
     }
     case 'reload': {
-      const wc = tabs.get(requireId(payload.id))?.view.webContents;
-      wc?.reload();
-      return true;
+      return tabs.reload(requireId(payload.id));
     }
     case 'stop': {
       const wc = tabs.get(requireId(payload.id))?.view.webContents;
@@ -347,6 +456,13 @@ app.whenReady().then(async () => {
   bookmarks = new BookmarkStore(path.join(dataDirectory, 'bookmarks.json'));
   permissions = new PermissionStore(path.join(dataDirectory, 'permissions.json'));
   await permissions.load();
+  settings = new SettingsStore(path.join(dataDirectory, 'settings.json'));
+  await settings.load();
+  sessionStore = new JsonStore(path.join(dataDirectory, 'session.json'), {});
+  restoredSession = parseSession(await sessionStore.read());
+  downloadsStore = new JsonStore(path.join(dataDirectory, 'downloads.json'), { items: [] });
+  const savedDownloads = await downloadsStore.read();
+  downloadRegistry.restore(Array.isArray(savedDownloads.items) ? savedDownloads.items : []);
   registerAppProtocol();
   configureSession();
   app.on('certificate-error', async (event, _webContents, url, error, _certificate, callback) => {

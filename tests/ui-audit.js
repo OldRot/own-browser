@@ -62,11 +62,34 @@ async function main() {
     }
     assert.ok(shell, 'Shell renderer bulunamadı');
 
+    // Renderer yüklenip ilk durum gelene kadar bekle; erken tıklama dinleyici kayıtlı değilken boşa gider.
+    const readyDeadline = Date.now() + 15000;
+    while (Date.now() < readyDeadline) {
+      const ready = await cdp(shell, 'Runtime.evaluate', {
+        expression: "typeof window.browserAPI !== 'undefined' && document.getElementById('settings') !== null",
+        returnByValue: true
+      });
+      if (ready.result.value) break;
+      await delay(250);
+    }
     await cdp(shell, 'Runtime.evaluate', {
       expression: "document.getElementById('permissions').click()",
       returnByValue: true
     });
-    await delay(300);
+    const panelDeadline = Date.now() + 5000;
+    while (Date.now() < panelDeadline) {
+      const panel = await cdp(shell, 'Runtime.evaluate', {
+        expression: "!document.getElementById('panel').hidden",
+        returnByValue: true
+      });
+      if (panel.result.value) break;
+      await cdp(shell, 'Runtime.evaluate', {
+        expression: "document.getElementById('permissions').click()",
+        returnByValue: true
+      });
+      await delay(250);
+    }
+    await delay(800);
 
     const audit = await cdp(shell, 'Runtime.evaluate', {
       expression: `(() => {
@@ -88,6 +111,7 @@ async function main() {
       returnByValue: true
     });
     const result = audit.result.value;
+    console.log(JSON.stringify(result, null, 2));
     assert.deepEqual(result.overflowing, [], 'Viewport dışına taşan UI öğeleri var');
     assert.ok(result.panel.width >= 300 && result.panel.width <= 420);
     assert.ok(result.panel.height > 300);

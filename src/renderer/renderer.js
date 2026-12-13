@@ -2,15 +2,19 @@
 
 const elementIds = [
   'tabs', 'new-tab', 'back', 'forward', 'reload', 'address', 'loading', 'bookmark',
-  'history', 'bookmarks', 'downloads', 'permissions', 'panel', 'panel-title', 'panel-list', 'panel-close',
-  'clear-history', 'toast', 'minimize', 'maximize', 'close', 'security-mark'
+  'history', 'bookmarks', 'downloads', 'permissions', 'settings', 'panel', 'panel-title', 'panel-list', 'panel-close',
+  'clear-history', 'toast', 'minimize', 'maximize', 'close', 'security-mark',
+  'findbar', 'find-input', 'find-count', 'find-prev', 'find-next', 'find-close'
 ];
 const elements = Object.fromEntries(elementIds.map((id) => [
   id.replace(/-([a-z])/g, (_match, letter) => letter.toUpperCase()),
   document.getElementById(id)
 ]));
 
-let state = { tabs: [], activeId: null, bookmarks: [], history: [], downloads: [], permissions: [] };
+let state = {
+  tabs: [], activeId: null, bookmarks: [], history: [], downloads: [], permissions: [],
+  settings: { searchEngine: 'google', theme: 'dark' }
+};
 let panelMode = 'bookmarks';
 let panelTrigger = null;
 let pendingTabFocus = null;
@@ -27,6 +31,10 @@ const action = async (name, payload) => {
   }
 };
 const activeTab = () => state.tabs.find((tab) => tab.id === state.activeId);
+
+function applyTheme() {
+  document.documentElement.dataset.theme = state.settings?.theme === 'light' ? 'light' : 'dark';
+}
 
 function showToast(message) {
   elements.toast.textContent = message;
@@ -119,13 +127,14 @@ function render() {
 }
 
 function renderPanel() {
-  const titles = { bookmarks: 'Favoriler', history: 'Geçmiş', downloads: 'İndirmeler', permissions: 'Site izinleri' };
+  const titles = { bookmarks: 'Favoriler', history: 'Geçmiş', downloads: 'İndirmeler', permissions: 'Site izinleri', settings: 'Ayarlar' };
   elements.panelTitle.textContent = titles[panelMode];
   elements.clearHistory.hidden = panelMode !== 'history';
   elements.panelList.replaceChildren();
 
   if (panelMode === 'downloads') return renderDownloads();
   if (panelMode === 'permissions') return renderPermissions();
+  if (panelMode === 'settings') return renderSettings();
 
   const items = panelMode === 'bookmarks' ? state.bookmarks : state.history;
   if (items.length === 0) {
@@ -306,13 +315,51 @@ function renderPermissions() {
   }
 }
 
+function renderSettings() {
+  const makeSelect = (id, labelText, options, current, onChange) => {
+    const row = document.createElement('div');
+    row.className = 'settings-row';
+    const label = document.createElement('label');
+    label.htmlFor = id;
+    label.textContent = labelText;
+    const select = document.createElement('select');
+    select.id = id;
+    for (const [value, text] of options) {
+      const option = document.createElement('option');
+      option.value = value;
+      option.textContent = text;
+      option.selected = value === current;
+      select.append(option);
+    }
+    select.addEventListener('change', async () => {
+      const result = await action('update-settings', onChange(select.value));
+      if (!result) return;
+      state.settings = result;
+      applyTheme();
+      showToast('Ayarlar kaydedildi');
+      renderPanel();
+    });
+    row.append(label, select);
+    return row;
+  };
+
+  elements.panelList.append(
+    makeSelect('setting-search-engine', 'Arama motoru', [
+      ['google', 'Google'], ['bing', 'Bing'], ['duckduckgo', 'DuckDuckGo']
+    ], state.settings.searchEngine, (value) => ({ searchEngine: value })),
+    makeSelect('setting-theme', 'Tema', [
+      ['dark', 'Koyu'], ['light', 'Açık']
+    ], state.settings.theme, (value) => ({ theme: value }))
+  );
+}
+
 const PANEL_STATE_KEY = 'own-browser-panel-state';
 
 function readPanelState() {
   try {
     const stored = JSON.parse(sessionStorage.getItem(PANEL_STATE_KEY) || 'null');
     if (!stored || typeof stored !== 'object') return null;
-    const modes = new Set(['bookmarks', 'history', 'downloads', 'permissions']);
+    const modes = new Set(['bookmarks', 'history', 'downloads', 'permissions', 'settings']);
     return modes.has(stored.mode) ? stored : null;
   } catch {
     return null;
@@ -331,7 +378,7 @@ function writePanelState() {
 }
 
 function panelButtons() {
-  return [elements.history, elements.bookmarks, elements.downloads, elements.permissions];
+  return [elements.history, elements.bookmarks, elements.downloads, elements.permissions, elements.settings];
 }
 
 function panelButtonForMode(mode) {
@@ -339,7 +386,8 @@ function panelButtonForMode(mode) {
     history: elements.history,
     bookmarks: elements.bookmarks,
     downloads: elements.downloads,
-    permissions: elements.permissions
+    permissions: elements.permissions,
+    settings: elements.settings
   }[mode] ?? null;
 }
 
@@ -381,6 +429,55 @@ async function navigateFromAddress() {
 }
 
 
+let findTimer = null;
+
+function openFindBar() {
+  if (!activeTab()) return;
+  elements.findbar.hidden = false;
+  elements.findInput.focus();
+  elements.findInput.select();
+}
+
+function closeFindBar() {
+  elements.findbar.hidden = true;
+  elements.findCount.textContent = '';
+  clearTimeout(findTimer);
+  if (activeTab()) action('stop-find-in-page', { id: state.activeId });
+}
+
+function runFind({ findNext = false, forward = true } = {}) {
+  const tab = activeTab();
+  if (!tab) return;
+  const text = elements.findInput.value;
+  if (!text) {
+    elements.findCount.textContent = '';
+    return action('find-in-page', { id: tab.id, text: '' });
+  }
+  return action('find-in-page', { id: tab.id, text, findNext, forward });
+}
+
+async function handleShortcut(shortcut, tabId) {
+  const targetId = tabId && state.tabs.some((tab) => tab.id === tabId) ? tabId : state.activeId;
+  switch (shortcut) {
+    case 'find-in-page': openFindBar(); return;
+    case 'new-tab': await action('new-tab'); return;
+    case 'reopen-closed-tab': {
+      const tab = await action('reopen-closed-tab');
+      if (tab) { state.activeId = tab.id; render(); }
+      return;
+    }
+    case 'close-tab': if (targetId) await action('close-tab', { id: targetId }); return;
+    case 'reload': if (targetId) await action('reload', { id: targetId }); return;
+    case 'focus-address': elements.address.focus(); elements.address.select(); return;
+    case 'go-back': if (targetId) await action('go-back', { id: targetId }); return;
+    case 'go-forward': if (targetId) await action('go-forward', { id: targetId }); return;
+    case 'zoom-in': if (targetId) await action('zoom-in', { id: targetId }); return;
+    case 'zoom-out': if (targetId) await action('zoom-out', { id: targetId }); return;
+    case 'zoom-reset': if (targetId) await action('zoom-reset', { id: targetId }); return;
+    default: return;
+  }
+}
+
 elements.newTab.addEventListener('click', () => action('new-tab'));
 elements.back.addEventListener('click', () => activeTab() && action('go-back', { id: state.activeId }));
 elements.forward.addEventListener('click', () => activeTab() && action('go-forward', { id: state.activeId }));
@@ -401,6 +498,24 @@ elements.history.addEventListener('click', () => openPanel('history', elements.h
 elements.bookmarks.addEventListener('click', () => openPanel('bookmarks', elements.bookmarks));
 elements.downloads.addEventListener('click', () => openPanel('downloads', elements.downloads));
 elements.permissions.addEventListener('click', () => openPanel('permissions', elements.permissions));
+elements.settings.addEventListener('click', () => openPanel('settings', elements.settings));
+elements.findInput.addEventListener('input', () => {
+  clearTimeout(findTimer);
+  findTimer = setTimeout(() => runFind(), 150);
+});
+elements.findInput.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    runFind({ findNext: true, forward: !event.shiftKey });
+  } else if (event.key === 'Escape') {
+    event.preventDefault();
+    closeFindBar();
+    elements.findInput.blur();
+  }
+});
+elements.findPrev.addEventListener('click', () => runFind({ findNext: true, forward: false }));
+elements.findNext.addEventListener('click', () => runFind({ findNext: true, forward: true }));
+elements.findClose.addEventListener('click', () => { closeFindBar(); elements.findInput.blur(); });
 elements.panelClose.addEventListener('click', () => closePanel());
 elements.clearHistory.addEventListener('click', async () => {
   const items = await action('clear-history');
@@ -414,6 +529,11 @@ elements.maximize.addEventListener('click', () => action('window-maximize'));
 elements.close.addEventListener('click', () => action('window-close'));
 
 window.addEventListener('keydown', (event) => {
+  if (!elements.findbar.hidden && event.key === 'Escape' && document.activeElement !== elements.findInput) {
+    event.preventDefault();
+    closeFindBar();
+    return;
+  }
   if (!elements.panel.hidden) {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -434,9 +554,29 @@ window.addEventListener('keydown', (event) => {
       }
     }
   }
-  if (event.ctrlKey && event.key.toLowerCase() === 't') {
+  if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 't') {
+    event.preventDefault();
+    handleShortcut('reopen-closed-tab', state.activeId);
+  }
+  if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'f') {
+    event.preventDefault();
+    openFindBar();
+  }
+  if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 't') {
     event.preventDefault();
     action('new-tab');
+  }
+  if (event.ctrlKey && (event.key === '=' || event.key === '+')) {
+    event.preventDefault();
+    if (activeTab()) action('zoom-in', { id: state.activeId });
+  }
+  if (event.ctrlKey && event.key === '-') {
+    event.preventDefault();
+    if (activeTab()) action('zoom-out', { id: state.activeId });
+  }
+  if (event.ctrlKey && event.key.toLowerCase() === '0') {
+    event.preventDefault();
+    if (activeTab()) action('zoom-reset', { id: state.activeId });
   }
   if (event.ctrlKey && event.key.toLowerCase() === 'r' && activeTab()) {
     event.preventDefault();
@@ -462,6 +602,18 @@ window.browserAPI.onEvent((event) => {
   if (event.type === 'tab:updated') {
     state.tabs = state.tabs.map((tab) => tab.id === event.tabId ? event : tab);
     render();
+  } else if (event.type === 'find:updated') {
+    if (event.tabId === state.activeId && !elements.findbar.hidden) {
+      elements.findCount.textContent = event.finalUpdate
+        ? (event.matches ? `${event.activeMatchOrdinal}/${event.matches}` : '0/0')
+        : '…';
+    }
+  } else if (event.type === 'shortcut') {
+    handleShortcut(event.shortcut, event.tabId);
+  } else if (event.type === 'settings:updated') {
+    state.settings = event.settings;
+    applyTheme();
+    if (!elements.panel.hidden && panelMode === 'settings') renderPanel();
   }
 });
 window.browserAPI.onHistory((items) => {
@@ -481,6 +633,8 @@ window.browserAPI.onPermissions((items) => {
 
 window.browserAPI.ready().then((initialState) => {
   state = { ...state, ...initialState };
+  if (!state.settings) state.settings = { searchEngine: 'google', theme: 'dark' };
+  applyTheme();
   const panelState = readPanelState();
   if (panelState) {
     panelMode = panelState.mode;

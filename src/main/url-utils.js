@@ -16,7 +16,7 @@ function looksLikeUrl(value) {
   return /^(localhost|\d{1,3}(?:\.\d{1,3}){3}|[\w-]+\.[a-z]{2,})(?::\d+)?(?:[/?#].*)?$/i.test(value);
 }
 
-function normalizeInput(value) {
+function normalizeInput(value, searchEngineUrl = SEARCH_ENGINE) {
   const input = String(value ?? '').trim();
   if (!input) return 'about:blank';
   if (input === 'about:blank') return input;
@@ -33,7 +33,10 @@ function normalizeInput(value) {
 
   if (hasScheme) return 'about:blank';
   if (looksLikeUrl(input)) return `https://${input}`;
-  return `${SEARCH_ENGINE}${encodeURIComponent(input)}`;
+  const template = typeof searchEngineUrl === 'string' && searchEngineUrl.startsWith('https://')
+    ? searchEngineUrl
+    : SEARCH_ENGINE;
+  return `${template}${encodeURIComponent(input)}`;
 }
 
 function isSafeExternalProtocol(value) {

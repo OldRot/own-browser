@@ -47,3 +47,20 @@ test('DownloadRegistry limits visible history and active references', () => {
   registry.update('one', { id: 'one', state: 'downloading' });
   assert.deepEqual(registry.listHistory().map((record) => record.id), ['three', 'one']);
 });
+
+test('DownloadRegistry restores persisted history as non-resumable records', () => {
+  const registry = new DownloadRegistry();
+  const restored = registry.restore([
+    { id: 'done-1', filename: 'a.txt', receivedBytes: 10, totalBytes: 10, state: 'completed', canResume: true },
+    { id: 'mid-1', filename: 'b.zip', receivedBytes: 5, totalBytes: 20, state: 'downloading' },
+    { id: '', filename: 'bad.txt', state: 'completed' },
+    null,
+    { id: 'bad-2', state: 'completed' }
+  ]);
+  assert.equal(restored, 2);
+  const history = registry.listHistory();
+  assert.equal(history[0].state, 'completed');
+  assert.equal(history[0].canResume, false);
+  assert.equal(history[1].state, 'interrupted');
+  assert.equal(registry.getItem('done-1'), undefined);
+});

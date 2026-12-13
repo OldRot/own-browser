@@ -83,6 +83,17 @@ async function waitForTabRecovery(shell, tabId, timeout = 15000) {
   throw new Error(`Çöken web sekmesi yeniden oluşturulmadı: ${JSON.stringify(lastState)}`);
 }
 
+async function waitForTabState(shell, tabId, predicate, timeout = 15000) {
+  const deadline = Date.now() + timeout;
+  let lastState = null;
+  while (Date.now() < deadline) {
+    lastState = await evaluate(shell, `window.browserAPI.ready().then((state) => state.tabs.find((tab) => tab.id === ${JSON.stringify(tabId)}) || null)`);
+    if (lastState && predicate(lastState)) return lastState;
+    await delay(250);
+  }
+  throw new Error(`Sekme durumu zamanında hazır olmadı: ${JSON.stringify(lastState)}`);
+}
+
 async function terminateProcessTree(child) {
   if (!child.pid || child.killed) return;
   if (process.platform === 'win32') {
@@ -99,7 +110,19 @@ async function terminateProcessTree(child) {
 async function main() {
   await fs.mkdir(profileDirectory, { recursive: true });
   await fs.mkdir(downloadDirectory, { recursive: true });
+  let missingRequests = 0;
   const webServer = http.createServer((request, response) => {
+    if (request.url === '/missing') {
+      missingRequests += 1;
+      if (missingRequests === 1) {
+        response.writeHead(404, { 'Content-Type': 'text/html; charset=utf-8' });
+        response.end('<title>Not Found</title>Not here');
+      } else {
+        response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        response.end('<!doctype html><title>Recovered</title><h1>Now it works</h1>');
+      }
+      return;
+    }
     if (request.url === '/download') {
       response.writeHead(200, {
         'Content-Type': 'application/octet-stream',
@@ -109,7 +132,7 @@ async function main() {
       return;
     }
     response.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-    response.end('<!doctype html><title>Smoke Test</title><h1>Local smoke target</h1><a id="download" href="/download" download>Download test file</a>');
+    response.end('<!doctype html><title>Smoke Test</title><h1>Local smoke target UniqueFindToken</h1><p>Another UniqueFindToken occurrence</p><a id="download" href="/download" download>Download test file</a>');
   });
   await new Promise((resolve, reject) => {
     webServer.once('error', reject);
@@ -222,6 +245,65 @@ async function main() {
 
     const historyEntries = await evaluate(shell, "window.browserAPI.action('get-history')");
     assert.ok(historyEntries.some((entry) => entry.url === webUrl && entry.title === 'Smoke Test'), 'Geçmiş gerçek başlığı doğru URL ile kaydetmeli');
+
+    // HTTP 404 → hata sayfası, geçmişe yazılmama, retry ile gerçek hedefe dönüş
+    const missingUrl = `${webUrl}missing`;
+    const errorTabId = await evaluate(shell, `window.browserAPI.action('new-tab', { url: ${JSON.stringify(missingUrl)} }).then((tab) => tab.id)`);
+    const errorTab = await waitForTabState(shell, errorTabId, (tab) => tab.errorUrl === missingUrl && !tab.loading);
+    assert.equal(errorTab.url, missingUrl);
+    const historyAfter404 = await evaluate(shell, "window.browserAPI.action('get-history')");
+    assert.equal(historyAfter404.some((entry) => entry.url === missingUrl), false, 'Hata navigasyonu geçmişe yazılmamalı');
+    assert.equal(await evaluate(shell, `window.browserAPI.action('reload', { id: ${JSON.stringify(errorTabId)} })`), true);
+    const recoveredErrorTab = await waitForTabState(shell, errorTabId, (tab) => tab.url === missingUrl && !tab.errorUrl && !tab.loading);
+    assert.equal(recoveredErrorTab.url, missingUrl);
+
+    // Bağlantı reddi → hata sayfası
+    const refusedUrl = 'http://127.0.0.1:1/';
+    const refusedTabId = await evaluate(shell, `window.browserAPI.action('new-tab', { url: ${JSON.stringify(refusedUrl)} }).then((tab) => tab.id)`);
+    const refusedTab = await waitForTabState(shell, refusedTabId, (tab) => tab.errorUrl === refusedUrl && !tab.loading);
+    assert.equal(refusedTab.url, refusedUrl);
+
+    // Sayfada bul: Ctrl+F akışı ve eşleşme sayacı
+    await evaluate(shell, `window.browserAPI.action('activate-tab', { id: ${JSON.stringify(webTabId)} })`);
+    await delay(300);
+    await evaluate(shell, "(() => { const input = document.getElementById('find-input'); document.getElementById('findbar').hidden = false; input.value = 'UniqueFindToken'; input.dispatchEvent(new Event('input', { bubbles: true })); })()");
+    let findCount = '';
+    const findDeadline = Date.now() + 8000;
+    while (Date.now() < findDeadline) {
+      findCount = await evaluate(shell, "document.getElementById('find-count').textContent");
+      if (/^[1-9]\d*\/\d+$/.test(findCount)) break;
+      await delay(250);
+    }
+    assert.match(findCount, /^[1-9]\d*\/\d+$/, `Sayfada bul eşleşme sayacı güncellenmeli: ${findCount}`);
+    assert.equal(await evaluate(shell, `window.browserAPI.action('stop-find-in-page', { id: ${JSON.stringify(webTabId)} })`), true);
+
+    // Zoom: artır / sıfırla
+    const zoomedLevel = await evaluate(shell, `window.browserAPI.action('zoom-in', { id: ${JSON.stringify(webTabId)} })`);
+    assert.ok(zoomedLevel > 0, 'Yakınlaştırma seviyesi artmalı');
+    assert.equal(await evaluate(shell, `window.browserAPI.action('zoom-reset', { id: ${JSON.stringify(webTabId)} })`), 0);
+
+    // Ayarlar: arama motoru + tema kalıcılığı ve tema uygulanması
+    const updatedSettings = await evaluate(shell, "window.browserAPI.action('update-settings', { searchEngine: 'duckduckgo', theme: 'light' })");
+    assert.equal(updatedSettings.searchEngine, 'duckduckgo');
+    assert.equal(updatedSettings.theme, 'light');
+    let appliedTheme = '';
+    const themeDeadline = Date.now() + 5000;
+    while (Date.now() < themeDeadline) {
+      appliedTheme = await evaluate(shell, "document.documentElement.dataset.theme");
+      if (appliedTheme === 'light') break;
+      await delay(200);
+    }
+    assert.equal(appliedTheme, 'light');
+    await evaluate(shell, "window.browserAPI.action('update-settings', { searchEngine: 'google', theme: 'dark' })");
+    await delay(200);
+    assert.equal(await evaluate(shell, "document.documentElement.dataset.theme"), 'dark');
+
+    // Kapalı sekmeyi yeniden açma
+    const tempTabId = await evaluate(shell, `window.browserAPI.action('new-tab', { url: ${JSON.stringify(webUrl)} }).then((tab) => tab.id)`);
+    assert.equal(await evaluate(shell, `window.browserAPI.action('close-tab', { id: ${JSON.stringify(tempTabId)} })`), true);
+    const reopenedTab = await evaluate(shell, "window.browserAPI.action('reopen-closed-tab')");
+    assert.ok(reopenedTab, 'Kapalı sekme yeniden açılmalı');
+    assert.equal(reopenedTab.url, webUrl);
 
     const libraryKeyboardResult = await evaluate(shell, `(() => {
       document.getElementById('history').click();

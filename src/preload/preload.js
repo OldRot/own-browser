@@ -7,7 +7,9 @@ const allowedActions = new Set([
   'reload', 'stop', 'toggle-bookmark', 'remove-bookmark', 'clear-history',
   'get-history', 'list-permissions', 'remove-permission', 'cancel-download',
   'pause-download', 'resume-download', 'open-external', 'window-minimize',
-  'window-maximize', 'window-close'
+  'window-maximize', 'window-close',
+  'reopen-closed-tab', 'find-in-page', 'stop-find-in-page',
+  'zoom-in', 'zoom-out', 'zoom-reset', 'get-settings', 'update-settings'
 ]);
 
 if (process.env.OWN_BROWSER_SMOKE_TEST === '1') {

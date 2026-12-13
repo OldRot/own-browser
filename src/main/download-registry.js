@@ -43,6 +43,33 @@ class DownloadRegistry {
   listHistory() {
     return [...this.history.values()];
   }
+
+  // Diskten geri yüklenen kayıtlar yalnızca görüntüleme amaçlıdır; aktif item'ları yoktur.
+  restore(records) {
+    if (!Array.isArray(records)) return 0;
+    let restored = 0;
+    for (const record of records) {
+      if (!record || typeof record !== 'object') continue;
+      if (typeof record.id !== 'string' || !record.id) continue;
+      if (typeof record.filename !== 'string' || !record.filename) continue;
+      this.history.delete(record.id);
+      this.history.set(record.id, {
+        id: record.id,
+        filename: record.filename.slice(0, 512),
+        receivedBytes: Number.isFinite(record.receivedBytes) ? record.receivedBytes : 0,
+        totalBytes: Number.isFinite(record.totalBytes) ? record.totalBytes : 0,
+        state: ['downloading', 'paused', 'interrupted', 'completed', 'cancelled'].includes(record.state)
+          ? (record.state === 'downloading' ? 'interrupted' : record.state)
+          : 'interrupted',
+        canResume: false
+      });
+      restored += 1;
+      while (this.history.size > this.historyLimit) {
+        this.history.delete(this.history.keys().next().value);
+      }
+    }
+    return restored;
+  }
 }
 
 module.exports = { DownloadRegistry };

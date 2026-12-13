@@ -39,8 +39,17 @@
       <button id="bookmarks" class="tool-button" title="Favoriler" aria-label="Favoriler">▣</button>
       <button id="downloads" class="tool-button" title="İndirmeler" aria-label="İndirmeler">⇩</button>
       <button id="permissions" class="tool-button" title="Site izinleri" aria-label="Site izinleri">⚿</button>
+      <button id="settings" class="tool-button" title="Ayarlar" aria-label="Ayarlar">⚙</button>
     </section>
   </header>
+
+  <div id="findbar" class="findbar" hidden role="search" aria-label="Sayfada ara">
+    <input id="find-input" type="text" autocomplete="off" spellcheck="false" aria-label="Aranacak metin" placeholder="Sayfada ara" />
+    <span id="find-count" class="find-count" aria-live="polite"></span>
+    <button id="find-prev" class="find-button" title="Önceki (Shift+Enter)" aria-label="Önceki eşleşme">‹</button>
+    <button id="find-next" class="find-button" title="Sonraki (Enter)" aria-label="Sonraki eşleşme">›</button>
+    <button id="find-close" class="find-button" title="Kapat (Esc)" aria-label="Sayfada aramayı kapat">×</button>
+  </div>
 
   <main id="content" class="content" aria-label="Web sayfası"></main>
 

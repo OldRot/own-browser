@@ -1,0 +1,30 @@
+'use strict';
+
+// Electron before-input-event girdisini tarayıcı kısayoluna eşler.
+// Web içeriği odaklıyken de çalışması için sekme tarafında kullanılır.
+function shortcutForInput(input) {
+  if (!input || input.type !== 'keyDown') return null;
+  const key = String(input.key ?? '');
+  const lower = key.toLowerCase();
+
+  if (input.alt && !input.control && !input.meta) {
+    if (key === 'ArrowLeft') return 'go-back';
+    if (key === 'ArrowRight') return 'go-forward';
+    return null;
+  }
+  if (!input.control || input.meta) return null;
+
+  if (input.alt) return null;
+  if (input.shift && lower === 't') return 'reopen-closed-tab';
+  if (lower === 'f') return 'find-in-page';
+  if (lower === 't') return 'new-tab';
+  if (lower === 'w') return 'close-tab';
+  if (lower === 'r') return 'reload';
+  if (lower === 'l') return 'focus-address';
+  if (key === '=' || key === '+') return 'zoom-in';
+  if (key === '-') return 'zoom-out';
+  if (lower === '0') return 'zoom-reset';
+  return null;
+}
+
+module.exports = { shortcutForInput };
