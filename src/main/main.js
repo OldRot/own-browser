@@ -557,6 +557,8 @@ function createWindow() {
     },
     getSearchTemplate: () => settings?.getSearchTemplateSync(),
     getTabSleepMinutes: () => settings?.getSync().tabSleepMinutes || 0,
+    getMemorySaver: () => settings?.getSync().memorySaver === true,
+    getSystemMemory: () => ({ free: os.freemem(), total: os.totalmem() }),
     onSessionChange: (data) => persistSession(data),
     onShortcut: (shortcut, tabId) => {
       mainWindow?.webContents.send('browser:event', { type: 'shortcut', shortcut, tabId });
@@ -704,6 +706,10 @@ ipcMain.handle('browser:action', async (event, action, payload = {}) => {
         if (typeof payload.animatedBackground !== 'boolean') throw new Error('Geçersiz animasyon ayarı');
         patch.animatedBackground = payload.animatedBackground;
       }
+      if (payload.memorySaver !== undefined) {
+        if (typeof payload.memorySaver !== 'boolean') throw new Error('Geçersiz bellek tasarrufu ayarı');
+        patch.memorySaver = payload.memorySaver;
+      }
       const result = await settings.update(patch);
       mainWindow?.webContents.send('browser:event', { type: 'settings:updated', settings: result });
       return result;
@@ -820,7 +826,7 @@ app.whenReady().then(async () => {
     settings.load(),
     sessionStore.read().then((data) => { restoredSession = parseSession(data); }),
     windowStateStore.read().then((data) => {
-      savedWindowState = normalizeWindowState(data, screen.getPrimaryDisplay().workArea);
+      savedWindowState = normalizeWindowState(data, screen.getAllDisplays().map((d) => d.workArea));
     })
   ]);
   downloadRegistry.restore(Array.isArray(savedDownloads.items) ? savedDownloads.items : []);
@@ -842,6 +848,25 @@ app.whenReady().then(async () => {
     callback(result?.response === 0);
   });
   createWindow();
+  // Ekran kaldırılır/çözünürlük değişirse pencereyi görünür alana geri kıstır.
+  screen.on('display-metrics-changed', () => {
+    if (!mainWindow || mainWindow.isDestroyed() || mainWindow.isMaximized()) return;
+    const current = mainWindow.getBounds();
+    const normalized = normalizeWindowState(
+      { ...current, maximized: false },
+      screen.getAllDisplays().map((d) => d.workArea)
+    );
+    if (!normalized) return;
+    if (normalized.x === undefined) {
+      mainWindow.setBounds({ width: normalized.width, height: normalized.height });
+      mainWindow.center();
+    } else if (
+      normalized.x !== current.x || normalized.y !== current.y
+      || normalized.width !== current.width || normalized.height !== current.height
+    ) {
+      mainWindow.setBounds(normalized);
+    }
+  });
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
 

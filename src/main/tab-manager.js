@@ -498,12 +498,26 @@ class TabManager {
 
   checkSleepingTabs(now = Date.now()) {
     const minutes = Number(this.handlers.getTabSleepMinutes?.()) || 0;
-    if (!minutes) return 0;
-    const threshold = minutes * 60000;
     let slept = 0;
-    for (const tab of this.tabs.values()) {
-      if (tab.id === this.activeId || tab.pinned || tab.discarded || tab.loading) continue;
-      if (now - (tab.lastActiveAt || now) >= threshold && this.sleepTab(tab.id)) slept += 1;
+    if (minutes > 0) {
+      const threshold = minutes * 60000;
+      for (const tab of this.tabs.values()) {
+        if (tab.id === this.activeId || tab.pinned || tab.discarded || tab.loading) continue;
+        if (now - (tab.lastActiveAt || now) >= threshold && this.sleepTab(tab.id)) slept += 1;
+      }
+    }
+    // Bellek baskısında en az kullanılan pasif sekmelerden başlayarak uyut.
+    if (this.handlers.getMemorySaver?.() === true) {
+      const mem = this.handlers.getSystemMemory?.();
+      if (mem && Number(mem.total) > 0 && Number(mem.free) / Number(mem.total) < 0.15) {
+        const candidates = [...this.tabs.values()]
+          .filter((tab) => tab.id !== this.activeId && !tab.pinned && !tab.discarded && !tab.loading
+            && now - (tab.lastActiveAt || now) >= 10000)
+          .sort((a, b) => (a.lastActiveAt || 0) - (b.lastActiveAt || 0));
+        for (const tab of candidates.slice(0, 2)) {
+          if (this.sleepTab(tab.id)) slept += 1;
+        }
+      }
     }
     return slept;
   }

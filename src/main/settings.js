@@ -27,7 +27,8 @@ const DEFAULT_SETTINGS = {
   verticalTabs: false,
   customShortcuts: [],
   background: 'minimal-fox',
-  animatedBackground: true
+  animatedBackground: true,
+  memorySaver: false
 };
 
 const BACKGROUND_IDS = [
@@ -92,7 +93,8 @@ function normalizeSettings(data) {
     customShortcuts: normalizeCustomShortcuts(data.customShortcuts),
     // Eski varsayılan 'castle' ana arka plan olarak Minimal Tilki'ye taşındı.
     background: isValidBackground(data.background) && data.background !== 'castle' ? data.background : DEFAULT_SETTINGS.background,
-    animatedBackground: data.animatedBackground !== false
+    animatedBackground: data.animatedBackground !== false,
+    memorySaver: data.memorySaver === true
   };
 }
 
@@ -140,7 +142,8 @@ class SettingsStore {
         ...(typeof patch.verticalTabs === 'boolean' ? { verticalTabs: patch.verticalTabs } : {}),
         ...(Array.isArray(patch.customShortcuts) ? { customShortcuts: patch.customShortcuts } : {}),
         ...(isValidBackground(patch.background) ? { background: patch.background } : {}),
-        ...(typeof patch.animatedBackground === 'boolean' ? { animatedBackground: patch.animatedBackground } : {})
+        ...(typeof patch.animatedBackground === 'boolean' ? { animatedBackground: patch.animatedBackground } : {}),
+        ...(typeof patch.memorySaver === 'boolean' ? { memorySaver: patch.memorySaver } : {})
       });
       await this.store.write(next);
       this.cache = next;

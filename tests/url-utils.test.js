@@ -600,6 +600,31 @@ test('TabManager layout skips unchanged bounds and hidden tabs', () => {
   assert.ok((bInternal.view.boundsCalls || 0) > bCalls);
 });
 
+test('TabManager memory saver sleeps LRU inactive tabs under memory pressure', () => {
+  const { manager } = makeManager();
+  const a = manager.create({ url: 'https://a.example.com/' });
+  const b = manager.create({ url: 'https://b.example.com/' });
+  const c = manager.create({ url: 'https://c.example.com/' });
+  const d = manager.create({ url: 'https://d.example.com/' });
+  const now = Date.now();
+  const idle = now - 60000;
+  manager.get(a.id).lastActiveAt = idle - 20000;
+  manager.get(b.id).lastActiveAt = idle;
+  manager.get(c.id).lastActiveAt = now; // aktif c (son oluşturulan)
+  manager.togglePin(b.id);
+  for (const tab of manager.tabs.values()) tab.loading = false;
+  manager.handlers.getTabSleepMinutes = () => 0;
+  manager.handlers.getMemorySaver = () => true;
+  manager.handlers.getSystemMemory = () => ({ free: 100, total: 1000 });
+  const slept = manager.checkSleepingTabs(now);
+  assert.equal(slept, 1); // yalnızca en eski pasif sekme (a); b sabit, c aktif
+  assert.equal(manager.get(a.id).discarded, true);
+  assert.equal(manager.get(b.id).discarded, false);
+  manager.handlers.getSystemMemory = () => ({ free: 900, total: 1000 });
+  assert.equal(manager.checkSleepingTabs(now), 0);
+  assert.ok(c && d);
+});
+
 test('TabManager checkSleepingTabs sleeps idle unpinned tabs when enabled', () => {
   const { manager } = makeManager();
   const a = manager.create({ url: 'https://a.example.com/' });

@@ -15,7 +15,7 @@ const elements = Object.fromEntries(elementIds.map((id) => [
 
 let state = {
   tabs: [], activeId: null, bookmarks: [], history: [], downloads: [], permissions: [],
-  settings: { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false, customShortcuts: [], background: 'minimal-fox', animatedBackground: true }
+  settings: { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false, customShortcuts: [], background: 'minimal-fox', animatedBackground: true, memorySaver: false }
 };
 let panelMode = 'bookmarks';
 let panelTrigger = null;
@@ -975,6 +975,9 @@ function renderSettings() {
   const sleepRow = makeSelect('setting-tab-sleep', 'Pasif sekmeleri uyut', [
     ['0', 'Kapalı'], ['5', '5 dakika'], ['15', '15 dakika'], ['30', '30 dakika']
   ], String(state.settings.tabSleepMinutes || 0), (value) => ({ tabSleepMinutes: Number(value) }), 'Uzun süre kullanılmayan sekmeler bellekten düşürülür');
+  const memoryRow = makeSelect('setting-memory-saver', 'Bellek tasarrufu', [
+    ['off', 'Kapalı'], ['on', 'Açık']
+  ], state.settings.memorySaver === true ? 'on' : 'off', (value) => ({ memorySaver: value === 'on' }), 'Serbest bellek %15 altına düşünce en eski pasif sekmeler uyutulur');
   const positionRow = makeSelect('setting-tab-position', 'Sekme konumu', [
     ['top', 'Üst'], ['side', 'Yan (dikey)']
   ], state.settings.verticalTabs === true ? 'side' : 'top', (value) => ({ verticalTabs: value === 'side' }), 'Sekmelerin konumu: üst şerit veya sol sütun');
@@ -999,7 +1002,7 @@ function renderSettings() {
   elements.panelList.append(
     makeGroup('Genel', [searchRow, homepageRow]),
     makeGroup('Görünüm', [themeRow, positionRow, backgroundRow, animatedRow]),
-    makeGroup('Gizlilik', [trackerRow, httpsRow, sleepRow])
+    makeGroup('Gizlilik', [trackerRow, httpsRow, sleepRow, memoryRow])
   );
 
   const importRow = document.createElement('div');
@@ -1749,7 +1752,7 @@ window.browserAPI.onPermissions((items) => {
 
 window.browserAPI.ready().then((initialState) => {
   state = { ...state, ...initialState };
-  if (!state.settings) state.settings = { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false, customShortcuts: [], background: 'minimal-fox', animatedBackground: true };
+  if (!state.settings) state.settings = { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false, customShortcuts: [], background: 'minimal-fox', animatedBackground: true, memorySaver: false };
   applyTheme();
   applyVerticalTabs();
   applyBackground();
