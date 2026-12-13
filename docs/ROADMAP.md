@@ -1,6 +1,6 @@
 # Own Browser — Yol Haritası
 
-> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.16.0
+> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.17.0
 > Mimari detaylar: [ARCHITECTURE.md](ARCHITECTURE.md) · Sürüm planları: [`plan/`](../plan)
 
 ## İlkeler
@@ -85,6 +85,7 @@ yeniden denenebilir bir hata deneyimi. Plan: `plan/feature-browser-errors-0.6.md
 
 ## Değişiklik Kayıtları
 
+- **2026-12-13 (0.17.0):** Arka planlar ikinci tur detaylandırıldı (iğne dokulu çamlar, taş dokusu, kanopi kümeleri, sis bantları, gren+vinyet) ve rüzgâr animasyonları eklendi (sallanan ön çamlar, uçan yapraklar, esinti modülasyonu).
 - **2026-12-13 (0.16.0):** Arka planlar detaylandırıldı ve canlandırıldı — temaya özgü canvas animasyonları (korlar, kar, yapraklar, ateş böcekleri, aurora, akan yıldızlar, deniz feneri hüzmesi, atom elektronları); ayarlanabilir, reduced-motion uyumlu.
 - **2026-12-13 (0.15.0):** 10 yeni sekme arka planı (prosedürel üretim, ayarlanabilir).
 - **2026-12-13 (0.14.1):** Yeni sekme sayfası düzeltmesi — `about:blank` sekme görünümleri gizleniyor; NTP artık fiziksel olarak görünür ve tıklanabilir.

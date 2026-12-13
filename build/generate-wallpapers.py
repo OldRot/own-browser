@@ -73,6 +73,49 @@ def pine(d, x, base_y, height, color):
         d.polygon([(x - w, bot), (x + w, bot), (x, top - height * 0.22)], fill=color)
 
 
+def pine_detailed(d, x, base_y, height, color, rng):
+    """Katmanlı dallar + iğne vuruşlarıyla dokulu çam."""
+    trunk_w = height * 0.07
+    d.rectangle((x - trunk_w / 2, base_y - height * 0.16, x + trunk_w / 2, base_y), fill=color)
+    tiers = 5
+    for i in range(tiers):
+        frac = 0.30 + i * 0.17
+        cy = base_y - height * (frac + 0.22)
+        w = height * 0.36 * (1.08 - frac * 0.72)
+        d.polygon([(x - w, cy + height * 0.20), (x + w, cy + height * 0.20), (x, cy - height * 0.16)], fill=color)
+        # İğne vuruşları: dal uçlarından aşağı sarkan ince çizgiler
+        for _ in range(26):
+            nx = x + rng.uniform(-w, w) * 0.92
+            ny = cy + rng.uniform(-height * 0.06, height * 0.20)
+            ln = rng.uniform(height * 0.05, height * 0.11)
+            shade = tuple(min(255, c + rng.randint(-14, 22)) for c in color[:3]) + (255,)
+            d.line((nx, ny, nx + rng.uniform(-4, 4), ny + ln), fill=shade, width=2)
+
+
+def brick_texture(d, x0, y0, x1, y1, seed):
+    rng = random.Random(seed)
+    row_h = 17
+    y = y0
+    while y < y1:
+        d.line((x0, y, x1, y), fill=(0, 0, 0, 52), width=2)
+        offset = 14 if (int(y) // row_h) % 2 else 0
+        x = x0 + offset
+        while x < x1:
+            d.line((x, y, x, min(y + row_h, y1)), fill=(0, 0, 0, 40), width=2)
+            x += 28
+        y += row_h
+
+
+def canopy(d, cx, cy, r, colors, rng, count=110):
+    for _ in range(count):
+        ang = rng.uniform(0, math.tau)
+        dist = abs(rng.gauss(0, r * 0.42))
+        x = cx + math.cos(ang) * dist
+        y = cy + math.sin(ang) * dist * 0.72
+        rr = rng.uniform(r * 0.10, r * 0.24)
+        d.ellipse((x - rr, y - rr * 0.8, x + rr, y + rr * 0.8), fill=rng.choice(colors))
+
+
 def lit_windows(d, boxes, seed):
     rng = random.Random(seed)
     for (x0, y0, x1, y1) in boxes:
@@ -173,6 +216,8 @@ def scene_castle():
     d.polygon([(688, 560), (754, 520), (754, 645), (688, 645)], fill=wall)
     d.polygon([(872, 520), (944, 560), (944, 645), (872, 645)], fill=wall)
     d.rounded_rectangle((800, 592, 840, 645), radius=18, fill=(8, 7, 10, 255))
+    for (bx0, by0, bx1, by1) in [(688, 448, 762, 645), (864, 428, 944, 645), (778, 366, 840, 645), (754, 520, 872, 645)]:
+        brick_texture(d, bx0, by0, bx1, by1, bx0)
     lit_windows(d, [(700, 470, 750, 630), (878, 450, 930, 630), (792, 392, 826, 580), (764, 540, 862, 630)], 12)
     for i in range(9):
         x, y = 640 + i * 52, 668 + abs(i - 4) * 9
@@ -208,11 +253,11 @@ def scene_forest():
         gx, gy = rng_g.uniform(0, W), rng_g.uniform(790, 885)
         for dx in (-6, 0, 6):
             d.line((gx + dx, gy, gx + dx * 1.6, gy - rng_g.uniform(10, 22)), fill=(4, 7, 9, 255), width=3)
-    # Öndeki ağaçlar yandan çerçeveler
-    pine(d, 90, 900, 380, (4, 7, 9, 255))
-    pine(d, 1510, 900, 420, (4, 7, 9, 255))
-    pine(d, 180, 900, 300, (4, 7, 9, 255))
-    pine(d, 1430, 900, 310, (4, 7, 9, 255))
+    # Öndeki ağaçlar yandan çerçeveler (detaylı iğne dokusu)
+    pine_detailed(d, 90, 900, 380, (4, 7, 9, 255), random.Random(90))
+    pine_detailed(d, 1510, 900, 420, (4, 7, 9, 255), random.Random(1510))
+    pine_detailed(d, 180, 900, 300, (4, 7, 9, 255), random.Random(180))
+    pine_detailed(d, 1430, 900, 310, (4, 7, 9, 255), random.Random(1430))
     return img
 
 
@@ -291,6 +336,11 @@ def scene_city():
         if rng2.random() < 0.35:
             d.line((x + bw / 2, top, x + bw / 2, top - 34), fill=(6, 6, 11, 255), width=3)
             d.ellipse((x + bw / 2 - 4, top - 40, x + bw / 2 + 4, top - 32), fill=(255, 90, 80, 255))
+        if rng2.random() < 0.22:
+            # Su kulesi silüeti
+            tx = x + bw * 0.62
+            d.rectangle((tx, top - 30, tx + 22, top), fill=(6, 6, 11, 255))
+            d.polygon([(tx - 3, top - 30), (tx + 11, top - 48), (tx + 25, top - 30)], fill=(6, 6, 11, 255))
         x += bw + rng2.uniform(10, 34)
     # Sokak ışığı kırmızı/beyaz izleri (alt kenar)
     for _ in range(26):
@@ -317,10 +367,16 @@ def scene_dunes():
     for pts, color in layers:
         img = ridge(img, pts, color)
         d = ImageDraw.Draw(img, "RGBA")
+    # Sırt çizgilerinde ışık vuruşu
+    for pts, col in layers:
+        d.line(pts, fill=col[:3] + (120,), width=3, joint="curve")
     # Kaktüsler
     def cactus(x, base, h, color):
         w = h * 0.16
         d.rounded_rectangle((x - w / 2, base - h, x + w / 2, base), radius=int(w / 2), fill=color)
+        rib = (color[0] + 26, color[1] + 22, color[2] + 20, 255)
+        d.line((x - w * 0.18, base - h + 12, x - w * 0.18, base - 8), fill=rib, width=3)
+        d.line((x + w * 0.18, base - h + 16, x + w * 0.18, base - 8), fill=rib, width=3)
         d.rounded_rectangle((x - w * 1.5, base - h * 0.72, x - w * 0.5, base - h * 0.58), radius=int(w / 2), fill=color)
         d.rounded_rectangle((x - w * 1.5, base - h * 0.72, x - w * 1.1, base - h * 0.38), radius=int(w / 2), fill=color)
         d.rounded_rectangle((x + w * 0.5, base - h * 0.58, x + w * 1.5, base - h * 0.46), radius=int(w / 2), fill=color)
@@ -366,7 +422,7 @@ def scene_snow():
     img = ridge(img, [(0, 760), (400, 700), (800, 740), (1200, 705), (1600, 750)], (34, 48, 70, 255))
     d = ImageDraw.Draw(img, "RGBA")
     for x in range(20, W, 74):
-        pine(d, x, 820, 120 + (x % 80), (14, 24, 36, 255))
+        pine_detailed(d, x, 820, 120 + (x % 80), (14, 24, 36, 255), random.Random(x))
     # Kulübe + sıcak pencere + duman
     d.rectangle((1080, 742, 1210, 812), fill=(18, 14, 12, 255))
     d.polygon([(1064, 744), (1145, 696), (1226, 744)], fill=(10, 8, 8, 255))
@@ -380,6 +436,8 @@ def scene_snow():
     for fx in (150, 230, 310, 390):
         d.rectangle((fx, 782, fx + 10, 826), fill=(16, 12, 10, 255))
     d.line((140, 794, 420, 794), fill=(16, 12, 10, 255), width=6)
+    for ly in range(750, 812, 11):
+        d.line((1082, ly, 1208, ly), fill=(52, 38, 26, 255), width=3)
     d.rectangle((1128, 758, 1162, 786), fill=(255, 190, 96, 255))
     d.rectangle((1180, 706, 1194, 736), fill=(12, 10, 10, 255))
     for i, r in enumerate((10, 16, 24)):
@@ -466,9 +524,15 @@ def scene_sakura():
     # Sakura ağaçları + yapraklar
     rng = random.Random(89)
     def sakura(x, base, s):
+        rng_t = random.Random(int(x))
+        # Gövde + dallar
         d.line((x, base, x + 14 * s, base - 120 * s), fill=(20, 14, 18, 255), width=int(10 * s))
+        for (dx, dy) in [(-52, -150), (0, -185), (56, -150), (-28, -125), (34, -120)]:
+            d.line((x + 8 * s, base - 105 * s, x + dx * s, base + dy * s), fill=(20, 14, 18, 255), width=int(6 * s))
+        # Taç: düz lekeler yerine yoğun çiçek kümeleri (ton çeşitliliğiyle)
+        pinks = [(238, 178, 195, 240), (246, 198, 210, 240), (224, 148, 172, 235), (252, 216, 226, 240)]
         for (dx, dy, r) in [(-52, -150, 62), (0, -185, 76), (56, -150, 60), (-28, -125, 48), (34, -120, 46)]:
-            d.ellipse((x + dx * s - r * s, base + dy * s - r * s, x + dx * s + r * s, base + dy * s + r * s), fill=(232, 168, 182, 235))
+            canopy(d, x + dx * s, base + dy * s, r * s, pinks, rng_t, count=130)
 
     sakura(250, 790, 1.15)
     sakura(1330, 800, 0.95)

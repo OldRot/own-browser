@@ -310,7 +310,7 @@ function renderNewTabTiles() {
 
 const NTP_THEME_FX = {
   castle: { stars: true, fall: { kind: 'ember', count: 22, ox: 0.5, oy: 0.42 }, meteor: true },
-  'forest-fox': { stars: true, fall: { kind: 'firefly', count: 24 }, meteor: true },
+  'forest-fox': { stars: true, fall: { kind: 'leaf', count: 26 }, fireflies: 20, mist: true, swayTrees: true, meteor: true },
   'moon-sea': { stars: true, beam: { x: 0.802, y: 0.555 }, meteor: true },
   city: { stars: true, meteor: true, flicker: true },
   dunes: { fall: { kind: 'dust', count: 36 }, glow: { x: 0.5, y: 0.56, r: 230, color: '255,205,140' } },
@@ -371,6 +371,7 @@ function startNewTabAnimation(themeId) {
       return { x: ox + (rnd() - 0.5) * 60, y: initial ? oy + rnd() * h * 0.18 : oy + rnd() * 10, vy: -(20 + rnd() * 42), vx: (rnd() - 0.5) * 22, age: 0, ttl: 2 + rnd() * 2.5 };
     }
     if (kind === 'firefly') return { x: rnd() * w, y: h * (0.35 + rnd() * 0.55), ph: rnd() * 6.28, sp: 0.3 + rnd() * 0.7, r: 1.8 };
+    if (kind === 'leaf') return { x: rnd() * w, y: initial ? rnd() * h : -14, ph: rnd() * 6.28, rot: rnd() * 6.28, vr: (rnd() - 0.5) * 3, size: 4 + rnd() * 4, ci: Math.floor(rnd() * 3) };
     return { x: rnd() * w, y: rnd() * h, vy: (rnd() - 0.5) * 8, vx: 16 + rnd() * 30, r: 1 + rnd() * 1.6 };
   }
   const fallKind = fx.fall?.kind;
@@ -379,6 +380,37 @@ function startNewTabAnimation(themeId) {
     particles = fallKind ? Array.from({ length: fx.fall.count || 0 }, () => spawn(fallKind, true)) : [];
   }
   initParticles();
+  const fireflies = fx.fireflies ? Array.from({ length: fx.fireflies }, () => spawn('firefly', true)) : [];
+  function drawSwayPines(t) {
+    if (!fx.swayTrees) return;
+    const trees = [
+      { x: 0.045, h: 0.44, ph: 0 },
+      { x: 0.115, h: 0.32, ph: 1.7 },
+      { x: 0.955, h: 0.47, ph: 3.1 },
+      { x: 0.885, h: 0.34, ph: 4.6 }
+    ];
+    for (const tree of trees) {
+      ctx.save();
+      ctx.translate(tree.x * W(), H());
+      ctx.rotate(Math.sin(t * 0.9 + tree.ph) * 0.018 + Math.sin(t * 0.37 + tree.ph) * 0.008);
+      const th = H() * tree.h;
+      ctx.fillStyle = '#04070a';
+      ctx.fillRect(-th * 0.012, -th * 0.16, th * 0.024, th * 0.16);
+      for (let i = 0; i < 4; i++) {
+        const frac = 0.42 + i * 0.19;
+        const tw = th * 0.36 * (1.06 - frac * 0.62);
+        const topY = -th * frac;
+        const botY = topY + th * 0.30;
+        ctx.beginPath();
+        ctx.moveTo(-tw, botY);
+        ctx.lineTo(tw, botY);
+        ctx.lineTo(0, topY - th * 0.18);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+  }
   let meteor = null;
   let nextMeteorAt = 3 + rnd() * 4;
   function drawMeteor(t, dt) {
@@ -409,6 +441,7 @@ function startNewTabAnimation(themeId) {
   }
   function draw(t, dt) {
     const w = W(); const h = H();
+    const wind = Math.sin(t * 0.6) * 0.6 + Math.sin(t * 1.7 + 1.3) * 0.4;
     ctx.clearRect(0, 0, w, h);
     if (fx.aurora) {
       const bands = [
@@ -497,18 +530,33 @@ function startNewTabAnimation(themeId) {
       ctx.fillStyle = Math.random() < 0.5 ? 'rgba(255,196,110,0.85)' : 'rgba(255,196,110,0.15)';
       ctx.fillRect(f.x * w, f.y * h, f.w, f.h);
     }
+    if (fx.mist) {
+      for (let i = 0; i < 3; i++) {
+        const bandY = h * (0.58 + i * 0.10) + Math.sin(t * 0.3 + i * 1.7) * 6;
+        const span = w + 560;
+        const cx = ((t * (14 + i * 9) + i * 430) % span) - 280;
+        const grad = ctx.createLinearGradient(cx - 280, 0, cx + 280, 0);
+        grad.addColorStop(0, 'rgba(220,235,245,0)');
+        grad.addColorStop(0.5, `rgba(220,235,245,${0.05 + i * 0.02})`);
+        grad.addColorStop(1, 'rgba(220,235,245,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.ellipse(cx, bandY, 280, 26, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
     if (fallKind) {
       for (let i = 0; i < particles.length; i++) {
         const p = particles[i];
         if (fallKind === 'snow') {
           p.y += p.vy * dt;
-          p.x += (p.vx + Math.sin(t * 1.3 + p.ph) * p.sw) * dt;
+          p.x += (p.vx + wind * 10 + Math.sin(t * 1.3 + p.ph) * p.sw) * dt;
           if (p.y > h + 12) particles[i] = spawn('snow', false);
           ctx.fillStyle = 'rgba(255,255,255,0.85)';
           ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
         } else if (fallKind === 'petal') {
           p.y += p.vy * dt;
-          p.x += p.vx * dt;
+          p.x += (p.vx + wind * 26) * dt;
           p.rot += p.vr * dt;
           if (p.y > h + 16 || p.x > w + 16) particles[i] = spawn('petal', false);
           ctx.save();
@@ -527,6 +575,20 @@ function startNewTabAnimation(themeId) {
           const a = Math.max(0, 1 - p.age / p.ttl);
           ctx.fillStyle = `rgba(255,${140 + Math.floor(60 * a)},70,${0.35 + 0.6 * a})`;
           ctx.beginPath(); ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2); ctx.fill();
+        } else if (fallKind === 'leaf') {
+          p.y += (14 + Math.sin(t * 1.3 + p.ph) * 10) * dt;
+          p.x += (10 + wind * 34 + Math.sin(t * 2 + p.ph) * 12) * dt;
+          p.rot += p.vr * dt;
+          if (p.y > h + 16 || p.x > w + 16) particles[i] = spawn('leaf', false);
+          const leafColors = ['#7a8b4f', '#a08444', '#5c7040'];
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = leafColors[p.ci % leafColors.length];
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.size, p.size * 0.55, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
         } else if (fallKind === 'firefly') {
           const fx2 = p.x + Math.sin(t * p.sp + p.ph) * 26;
           const fy2 = p.y + Math.cos(t * p.sp * 0.8 + p.ph) * 18;
@@ -537,7 +599,7 @@ function startNewTabAnimation(themeId) {
           ctx.beginPath(); ctx.arc(fx2, fy2, p.r, 0, Math.PI * 2); ctx.fill();
           ctx.shadowBlur = 0;
         } else {
-          p.x += p.vx * dt;
+          p.x += (p.vx + wind * 22) * dt;
           p.y += p.vy * dt;
           if (p.x > w + 12) particles[i] = spawn('dust', false);
           if (p.x < -12) p.x = w + 10;
@@ -546,7 +608,18 @@ function startNewTabAnimation(themeId) {
         }
       }
     }
+    for (const p of fireflies) {
+      const fx2 = p.x + Math.sin(t * p.sp + p.ph) * 26;
+      const fy2 = p.y + Math.cos(t * p.sp * 0.8 + p.ph) * 18;
+      const a = 0.25 + 0.65 * Math.abs(Math.sin(t * p.sp * 1.7 + p.ph));
+      ctx.fillStyle = `rgba(190,240,150,${a})`;
+      ctx.shadowColor = 'rgba(170,240,140,0.8)';
+      ctx.shadowBlur = 8;
+      ctx.beginPath(); ctx.arc(fx2, fy2, p.r, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 0;
+    }
     if (fx.meteor) drawMeteor(t, dt);
+    drawSwayPines(t);
   }
   const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
   let frames = 0;
