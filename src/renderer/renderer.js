@@ -214,12 +214,12 @@ function renderToolbar() {
 }
 
 const DEFAULT_TILES = [
-  { name: 'Google', url: 'https://www.google.com', icon: 'G', color: '#3565d8' },
-  { name: 'YouTube', url: 'https://www.youtube.com', icon: '▶', color: '#c03a2b' },
-  { name: 'GitHub', url: 'https://github.com', icon: 'GH', color: '#333942' },
-  { name: 'Wikipedia', url: 'https://tr.wikipedia.org', icon: 'V', color: '#555f6b' },
-  { name: 'BBC Türkçe', url: 'https://www.bbc.com/turkce', icon: 'B', color: '#8f2f26' },
-  { name: 'Tailless Fox', url: 'https://tailless-fox-archive.onrender.com', logo: true }
+  { name: 'Google', url: 'https://www.google.com', iconSrc: 'assets/icons/google.png' },
+  { name: 'YouTube', url: 'https://www.youtube.com', iconSrc: 'assets/icons/youtube.png' },
+  { name: 'GitHub', url: 'https://github.com', iconSrc: 'assets/icons/github.png', iconBg: '#ffffff' },
+  { name: 'Wikipedia', url: 'https://tr.wikipedia.org', iconSrc: 'assets/icons/wikipedia.png' },
+  { name: 'BBC Türkçe', url: 'https://www.bbc.com/turkce', iconSrc: 'assets/icons/bbc.png' },
+  { name: 'Tailless Fox', url: 'https://tailless-fox-archive.onrender.com', iconSrc: 'assets/logo.png' }
 ];
 
 function tileColorFor(name) {
@@ -229,7 +229,7 @@ function tileColorFor(name) {
   return palette[hash % palette.length];
 }
 
-function makeShortcutTile({ name, url, icon, color, logo, custom }) {
+function makeShortcutTile({ name, url, icon, color, iconSrc, iconBg, custom }) {
   const tile = document.createElement('button');
   tile.type = 'button';
   tile.className = 'newtab-tile';
@@ -238,9 +238,10 @@ function makeShortcutTile({ name, url, icon, color, logo, custom }) {
   tile.setAttribute('aria-label', `${name} aç`);
   const iconEl = document.createElement('span');
   iconEl.className = 'newtab-tile-icon';
-  if (logo) {
+  if (iconBg) iconEl.style.background = iconBg;
+  if (iconSrc) {
     const img = document.createElement('img');
-    img.src = 'assets/logo.png';
+    img.src = iconSrc;
     img.alt = '';
     img.width = 34;
     img.height = 34;

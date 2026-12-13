@@ -5,6 +5,7 @@ const WALLPAPER_IDS = [
   'castle', 'forest-fox', 'moon-sea', 'city', 'dunes',
   'snow-aurora', 'space', 'sakura', 'volcano', 'minimal-fox'
 ];
+const ICON_IDS = ['google', 'youtube', 'github', 'wikipedia', 'bbc'];
 
 function resolveRendererAsset(value) {
   let url;
@@ -19,6 +20,8 @@ function resolveRendererAsset(value) {
   if (ALLOWED_ASSETS.has(fileName)) return fileName;
   const wallpaperMatch = /^assets\/wallpapers\/([a-z-]+)\.jpg$/.exec(fileName);
   if (wallpaperMatch && WALLPAPER_IDS.includes(wallpaperMatch[1])) return fileName;
+  const iconMatch = /^assets\/icons\/([a-z]+)\.png$/.exec(fileName);
+  if (iconMatch && ICON_IDS.includes(iconMatch[1])) return fileName;
   return null;
 }
 
@@ -116,4 +119,4 @@ function buildErrorUrl(target, description, code) {
   }
 }
 
-module.exports = { ALLOWED_ASSETS, WALLPAPER_IDS, buildErrorPage, buildErrorUrl, escapeHtml, isAllowedErrorUrl, isAllowedShellUrl, resolveRendererAsset, safeErrorHref };
+module.exports = { ALLOWED_ASSETS, ICON_IDS, WALLPAPER_IDS, buildErrorPage, buildErrorUrl, escapeHtml, isAllowedErrorUrl, isAllowedShellUrl, resolveRendererAsset, safeErrorHref };
