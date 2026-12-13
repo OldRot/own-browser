@@ -10,6 +10,7 @@ function resolveRendererAsset(value) {
     return null;
   }
   if (url.protocol !== 'app:' || url.hostname !== 'renderer') return null;
+  if (url.username || url.password || url.port) return null;
   const fileName = url.pathname.startsWith('/') ? url.pathname.slice(1) : url.pathname;
   return ALLOWED_ASSETS.has(fileName) ? fileName : null;
 }
@@ -17,7 +18,8 @@ function resolveRendererAsset(value) {
 function isAllowedShellUrl(value) {
   try {
     const url = new URL(value);
-    return url.protocol === 'app:' && url.hostname === 'renderer' && url.pathname === '/index.html';
+    return url.protocol === 'app:' && url.hostname === 'renderer' && url.pathname === '/index.html'
+      && !url.username && !url.password && !url.port;
   } catch {
     return false;
   }
@@ -26,7 +28,9 @@ function isAllowedShellUrl(value) {
 function isAllowedErrorUrl(value) {
   try {
     const url = new URL(value);
-    return url.protocol === 'own-error:' && url.hostname === 'page';
+    return url.protocol === 'own-error:' && url.hostname === 'page'
+      && (url.pathname === '' || url.pathname === '/')
+      && !url.username && !url.password && !url.port;
   } catch {
     return false;
   }

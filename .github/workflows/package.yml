@@ -7,6 +7,9 @@ name: Package (manual verification build)
 on:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   build-unpacked:
     name: Build win-unpacked
@@ -23,5 +26,7 @@ jobs:
         run: npm test
       - name: Build unpacked app
         run: npm run dist
-      - name: Verify Electron fuses
-        run: npm run verify:fuses
+      # verify:packaged = fuses + paketlenmiş exe üzerinde smoke + UI audit.
+      # Yalnızca fuses kontrolü, GUI/asar bütünlüğü sorunlarını kaçırırdı.
+      - name: Verify packaged app (fuses, smoke, UI audit)
+        run: npm run verify:packaged

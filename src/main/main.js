@@ -5,7 +5,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { app, BrowserWindow, ipcMain, protocol, session, shell, dialog } = require('electron');
 const { TabManager } = require('./tab-manager');
-const { BrowserHistory, BookmarkStore, JsonStore } = require('./storage');
+const { BrowserHistory, BookmarkStore, DebouncedWriter, JsonStore } = require('./storage');
 const { SettingsStore, isValidSearchEngine, isValidTheme } = require('./settings');
 const { parseSession } = require('./session-state');
 const { PermissionStore, permissionCheckAllows, permissionCheckKeys, permissionKeys, resolvePermissionOrigin } = require('./permissions');
@@ -25,8 +25,9 @@ let settings;
 let sessionStore;
 let downloadsStore;
 let restoredSession = null;
-let sessionPersistTimer = null;
-let downloadPersistTimer = null;
+let sessionWriter = null;
+let downloadsWriter = null;
+let quitFlushStarted = false;
 const downloadRegistry = new DownloadRegistry();
 const transientPermissionAllows = new WeakMap();
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
@@ -61,28 +62,92 @@ if (!hasSingleInstanceLock) {
   });
 }
 
+function getSessionWriter() {
+  if (!sessionWriter) {
+    sessionWriter = new DebouncedWriter(
+      async (data) => { if (sessionStore) await sessionStore.write(data); },
+      250,
+      (error) => console.error('[storage] oturum kaydedilemedi:', error)
+    );
+  }
+  return sessionWriter;
+}
+
+function getDownloadsWriter() {
+  if (!downloadsWriter) {
+    downloadsWriter = new DebouncedWriter(
+      async () => {
+        if (downloadsStore) await downloadsStore.write({ items: downloadRegistry.listHistory() });
+      },
+      1000,
+      (error) => console.error('[storage] indirme geçmişi kaydedilemedi:', error)
+    );
+  }
+  return downloadsWriter;
+}
+
 function persistSession(data) {
-  if (!sessionStore) return;
-  clearTimeout(sessionPersistTimer);
-  sessionPersistTimer = setTimeout(() => {
-    sessionStore.write(data).catch((error) => console.error('[storage] oturum kaydedilemedi:', error));
-  }, 250);
+  getSessionWriter().schedule(data);
 }
 
 function persistDownloads() {
-  if (!downloadsStore) return;
-  downloadsStore.write({ items: downloadRegistry.listHistory() })
-    .catch((error) => console.error('[storage] indirme geçmişi kaydedilemedi:', error));
+  return getDownloadsWriter().flush();
 }
 
 function schedulePersistDownloads(terminal = false) {
   if (!downloadsStore) return;
-  clearTimeout(downloadPersistTimer);
+  getDownloadsWriter().schedule(null);
   if (terminal) {
-    persistDownloads();
-    return;
+    persistDownloads().catch((error) => console.error('[storage] indirme geçmişi kaydedilemedi:', error));
   }
-  downloadPersistTimer = setTimeout(persistDownloads, 1000);
+}
+
+async function flushPendingPersists() {
+  try {
+    tabs?.persistSession?.();
+  } catch (error) {
+    console.error('[storage] kapanışta oturum durumu alınamadı:', error);
+  }
+  const pending = [];
+  if (sessionWriter) pending.push(sessionWriter.flush());
+  if (downloadsWriter) {
+    downloadsWriter.schedule(null);
+    pending.push(downloadsWriter.flush());
+  }
+  for (const store of [sessionStore, downloadsStore, history?.store, bookmarks?.store, settings?.store, permissions?.store]) {
+    if (store?.flush) pending.push(store.flush());
+  }
+  const results = await Promise.allSettled(pending);
+  for (const result of results) {
+    if (result.status === 'rejected') console.error('[storage] kapanışta kayıt flush edilemedi:', result.reason);
+  }
+}
+
+app.on('before-quit', (event) => {
+  if (quitFlushStarted) return;
+  quitFlushStarted = true;
+  event.preventDefault();
+  flushPendingPersists()
+    .catch((error) => console.error('[storage] kapanışta kayıtlar flush edilemedi:', error))
+    .finally(() => app.quit());
+});
+
+function sendToRenderer(channel, payload) {
+  const win = mainWindow;
+  if (!win || win.isDestroyed() || win.webContents.isDestroyed()) return false;
+  win.webContents.send(channel, payload);
+  return true;
+}
+
+async function showMessageBox(options) {
+  const win = mainWindow;
+  if (!win || win.isDestroyed()) return null;
+  try {
+    return await dialog.showMessageBox(win, options);
+  } catch (error) {
+    console.error('[dialog] mesaj kutusu gösterilemedi:', error);
+    return null;
+  }
 }
 
 function downloadRecord(id, item, state) {
@@ -94,6 +159,19 @@ function downloadRecord(id, item, state) {
     totalBytes: item.getTotalBytes(),
     ...normalizeDownloadCapabilities(state, item.isPaused(), item.canResume())
   };
+}
+
+// Pause/resume/cancel sonrası kaydı anında tazeler ve kalıcı yazar; aksi hâlde
+// 1 sn'lik debounce ile 'updated' olayı arasındaki kapanışta eski durum geri yüklenir.
+function refreshDownloadAfterAction(id, state = 'progressing') {
+  const item = downloadRegistry.getItem(id);
+  if (!item) return false;
+  const record = downloadRecord(id, item, state);
+  if (state === 'cancelled') downloadRegistry.finish(id, record);
+  else downloadRegistry.update(id, record);
+  schedulePersistDownloads(true);
+  sendToRenderer('browser:download', record);
+  return true;
 }
 
 function permissionLabel(permission) {
@@ -164,7 +242,7 @@ function configureSession() {
     if (decisions.includes('block')) return callback(false);
     if (decisions.every((decision) => decision === 'allow')) return callback(true);
 
-    const result = await dialog.showMessageBox(mainWindow, {
+    const result = await showMessageBox({
       type: 'question',
       title: 'Site izni isteniyor',
       message: `${keys.map(permissionLabel).join(' ve ')} izni verilsin mi?`,
@@ -174,6 +252,7 @@ function configureSession() {
       cancelId: 2,
       noLink: true
     });
+    if (!result) return callback(false);
     const granted = result.response === 0 || result.response === 1;
     if (result.response === 0) {
       const tabAllows = transientPermissionAllows.get(wc) || new Set();
@@ -188,7 +267,7 @@ function configureSession() {
     }
     callback(granted);
     const items = await permissions.list();
-    mainWindow?.webContents.send('browser:permissions', items);
+    sendToRenderer('browser:permissions', items);
   });
   contents.setPermissionCheckHandler((wc, permission, requestingOrigin, details) => {
     if (!requestingOrigin) return false;
@@ -283,7 +362,10 @@ function createWindow() {
     }
   });
   mainWindow.loadURL('app://renderer/index.html');
-  mainWindow.once('ready-to-show', () => mainWindow.show());
+  const windowForReady = mainWindow;
+  windowForReady.once('ready-to-show', () => {
+    if (!windowForReady.isDestroyed()) windowForReady.show();
+  });
   mainWindow.webContents.on('will-navigate', (event) => {
     if (!isAllowedShellUrl(event.url)) event.preventDefault();
   });
@@ -414,18 +496,21 @@ ipcMain.handle('browser:action', async (event, action, payload = {}) => {
       const item = downloadRegistry.getItem(requireId(payload.id));
       if (!item || item.isPaused()) return false;
       item.pause();
+      refreshDownloadAfterAction(payload.id);
       return true;
     }
     case 'resume-download': {
       const item = downloadRegistry.getItem(requireId(payload.id));
       if (!item || !item.canResume()) return false;
       item.resume();
+      refreshDownloadAfterAction(payload.id);
       return true;
     }
     case 'cancel-download': {
       const item = downloadRegistry.getItem(requireId(payload.id));
       if (!item) return false;
       item.cancel();
+      refreshDownloadAfterAction(payload.id, 'cancelled');
       return true;
     }
     case 'smoke-crash-tab': {
@@ -443,7 +528,12 @@ ipcMain.handle('browser:action', async (event, action, payload = {}) => {
       return true;
     }
     case 'window-minimize': mainWindow?.minimize(); return true;
-    case 'window-maximize': mainWindow?.isMaximized() ? mainWindow.unmaximize() : mainWindow.maximize(); return true;
+    case 'window-maximize': {
+      if (!mainWindow || mainWindow.isDestroyed()) return true;
+      if (mainWindow.isMaximized()) mainWindow.unmaximize();
+      else mainWindow.maximize();
+      return true;
+    }
     case 'window-close': mainWindow?.close(); return true;
     default: throw new Error(`Bilinmeyen işlem: ${action}`);
   }
@@ -467,7 +557,7 @@ app.whenReady().then(async () => {
   configureSession();
   app.on('certificate-error', async (event, _webContents, url, error, _certificate, callback) => {
     event.preventDefault();
-    const result = await dialog.showMessageBox(mainWindow, {
+    const result = await showMessageBox({
       type: 'warning',
       title: 'Güvenli olmayan sertifika',
       message: 'Bu sunucunun HTTPS sertifikası doğrulanamadı.',
@@ -477,7 +567,7 @@ app.whenReady().then(async () => {
       cancelId: 1,
       noLink: true
     });
-    callback(result.response === 0);
+    callback(result?.response === 0);
   });
   createWindow();
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });

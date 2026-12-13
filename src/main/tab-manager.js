@@ -2,7 +2,7 @@
 
 const crypto = require('node:crypto');
 const { WebContentsView } = require('electron');
-const { SEARCH_ENGINE, isAllowedUrl, normalizeInput, sanitizeTitle } = require('./url-utils');
+const { SEARCH_ENGINE, isAllowedUrl, isSafeExternalProtocol, normalizeInput, sanitizeTitle } = require('./url-utils');
 const { buildErrorUrl, isAllowedErrorUrl } = require('./app-protocol');
 const { planRecovery } = require('./crash-recovery');
 const { clampZoomLevel, serializeTabs } = require('./session-state');
@@ -93,7 +93,10 @@ class TabManager {
       tab.title = sanitizeTitle(title) || 'Yeni sekme';
       const titleUrl = wc.getURL();
       const isPendingError = tab.errorTarget && tab.errorTarget === titleUrl;
-      if (!titleUrl.startsWith('own-error://') && !isPendingError) this.handlers.onTitle?.(titleUrl, tab.title);
+      if (!titleUrl.startsWith('own-error://') && !isPendingError) {
+        this.handlers.onTitle?.(titleUrl, tab.title);
+        this.persistSession();
+      }
       send('tab:updated', this.publicTab(tab));
     });
     wc.on('did-navigate', (_event, url) => {
@@ -124,6 +127,13 @@ class TabManager {
     wc.on('did-navigate-in-page', (_event, url, isMainFrame) => {
       if (!isCurrentView() || !isMainFrame) return;
       tab.url = url;
+      // SPA rota değişimi başlığı da güncellediyse oturuma eski başlık yazılmasın.
+      try {
+        const currentTitle = sanitizeTitle(typeof wc.getTitle === 'function' ? wc.getTitle() : '');
+        if (currentTitle) tab.title = currentTitle;
+      } catch {
+        // Başlık senkronu opsiyoneldir; page-title-updated yine günceller.
+      }
       send('tab:updated', this.publicTab(tab));
       this.persistSession();
     });
@@ -140,6 +150,7 @@ class TabManager {
       if (!isCurrentView()) return;
       tab.zoomLevel = clampZoomLevel(newZoomLevel);
       send('tab:updated', this.publicTab(tab));
+      this.persistSession();
     });
     wc.on('before-input-event', (event, input) => {
       if (!isCurrentView()) return;
@@ -179,12 +190,20 @@ class TabManager {
     });
     wc.on('did-update-favicon', (_event, icons) => {
       if (!isCurrentView()) return;
-      const image = icons?.[0];
-      if (image) {
-        const dataUrl = image.toDataURL();
-        if (/^data:image\/(png|jpeg|webp|gif);base64,/i.test(dataUrl) && dataUrl.length <= 256 * 1024) {
+      // İlk ikon geçersiz/boyut aşımıysa sonrakiler denenir; hiçbiri uymazsa
+      // önceki favicon korunur.
+      for (const image of Array.isArray(icons) ? icons : []) {
+        if (!image || typeof image.toDataURL !== 'function') continue;
+        let dataUrl;
+        try {
+          dataUrl = image.toDataURL();
+        } catch {
+          continue;
+        }
+        if (typeof dataUrl === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,/i.test(dataUrl) && dataUrl.length <= 256 * 1024) {
           tab.favicon = dataUrl;
           send('tab:updated', this.publicTab(tab));
+          break;
         }
       }
     });
@@ -193,7 +212,14 @@ class TabManager {
       tab.loading = false;
       tab.crashed = false;
       tab.recovering = false;
-      tab.consecutiveRecoveries = 0;
+      // Hata sayfasının (own-error://) başarıyla yüklenmesi gerçek hedef
+      // kurtuldu sayılmaz; sayaç yalnızca gerçek sayfa yüklemesinde sıfırlanır.
+      // Aksi hâlde sürekli hata veren URL + hata sayfası crash döngüsünü sınırsız yapar.
+      try {
+        if (!String(wc.getURL()).startsWith('own-error://')) tab.consecutiveRecoveries = 0;
+      } catch {
+        // URL okunamazsa sayaç korunur.
+      }
       tab.canGoBack = wc.navigationHistory.canGoBack();
       tab.canGoForward = wc.navigationHistory.canGoForward();
       send('tab:updated', this.publicTab(tab));
@@ -216,43 +242,91 @@ class TabManager {
       if (details.reason === 'clean-exit' || tab.recoveryScheduled || !recoveryPlan.shouldRecover) return;
       tab.recoveryScheduled = true;
       setTimeout(() => {
-        if (!this.tabs.has(tab.id) || this.window.isDestroyed()) return;
+        // Manuel reload/navigate view'u yenilediyse bekleyen kurtarma iptal olur.
+        if (!tab.recoveryScheduled || !this.tabs.has(tab.id) || this.window.isDestroyed()) return;
         const recoveryUrl = tab.url || 'about:blank';
-        this.window.contentView.removeChildView(tab.view);
-        if (!wc.isDestroyed()) wc.close();
-        const view = this.createView();
-        tab.view = view;
-        tab.viewGeneration += 1;
-        tab.crashed = true;
-        tab.recovering = true;
-        tab.loading = true;
-        tab.canGoBack = false;
-        tab.canGoForward = false;
-        tab.recoveryScheduled = false;
-        this.window.contentView.addChildView(view);
-        view.setVisible(tab.id === this.activeId);
-        this.bindEvents(tab);
-        if (tab.zoomLevel) view.webContents.setZoomLevel(tab.zoomLevel);
-        view.webContents.loadURL(recoveryUrl).catch(() => {});
-        this.layout();
-        send('tab:updated', this.publicTab(tab));
+        this.replaceView(tab, recoveryUrl);
       }, recoveryPlan.delayMs);
     });
     wc.setWindowOpenHandler(({ url }) => {
       if (isAllowedUrl(url)) this.create({ url });
-      else this.handlers.onExternalProtocol?.(url);
+      else if (isSafeExternalProtocol(url)) this.handlers.onExternalProtocol?.(url);
       return { action: 'deny' };
     });
     wc.on('will-frame-navigate', (event) => {
       if (isAllowedUrl(event.url) || isAllowedErrorUrl(event.url)) return;
       event.preventDefault();
-      if (event.isMainFrame) this.handlers.onExternalProtocol?.(event.url);
+      if (event.isMainFrame && isSafeExternalProtocol(event.url)) this.handlers.onExternalProtocol?.(event.url);
     });
     wc.on('will-redirect', (event) => {
       if (isAllowedUrl(event.url)) return;
       event.preventDefault();
-      if (event.isMainFrame) this.handlers.onExternalProtocol?.(event.url);
+      if (event.isMainFrame && isSafeExternalProtocol(event.url)) this.handlers.onExternalProtocol?.(event.url);
     });
+  }
+
+  // Çökmüş/yok edilmiş view yerine taze view kurar; zoomLevel ve görünürlük
+  // korunur. Otomatik kurtarma ile manuel reload/navigate aynı yolu kullanır.
+  replaceView(tab, url) {
+    const oldView = tab.view;
+    const oldWebContents = oldView?.webContents;
+    try {
+      this.window.contentView.removeChildView(oldView);
+    } catch {
+      // View zaten çıkarılmış olabilir.
+    }
+    try {
+      if (oldWebContents && !oldWebContents.isDestroyed()) oldWebContents.close();
+    } catch {
+      // Yok edilmiş webContents'te close senkron hata verebilir.
+    }
+    const view = this.createView();
+    tab.view = view;
+    tab.viewGeneration += 1;
+    tab.url = url;
+    tab.crashed = true;
+    tab.recovering = true;
+    tab.loading = true;
+    tab.canGoBack = false;
+    tab.canGoForward = false;
+    tab.recoveryScheduled = false;
+    this.window.contentView.addChildView(view);
+    view.setVisible(tab.id === this.activeId);
+    this.bindEvents(tab);
+    if (tab.zoomLevel) view.webContents.setZoomLevel(tab.zoomLevel);
+    try {
+      const result = view.webContents.loadURL(url);
+      if (result?.catch) result.catch(() => {});
+    } catch {
+      // Taze view'da bile yükleme senkron hata verirse sekme boş kalır;
+      // did-fail-load akışı hata sayfasını ayrıca ele alır.
+    }
+    this.layout();
+    if (!this.window.isDestroyed()) {
+      this.window.webContents.send('browser:event', {
+        type: 'tab:updated',
+        tabId: tab.id,
+        ...this.publicTab(tab)
+      });
+    }
+  }
+
+  // Çökmüş sekmede ölü webContents'e loadURL koşmak sessizce başarısız olur
+  // (yok edilmiş nesnede senkron hata da verebilir); önce view yenilenir.
+  loadIntoTab(tab, url) {
+    const wc = tab.view?.webContents;
+    if (!wc || tab.crashed || wc.isDestroyed()) {
+      this.replaceView(tab, url);
+      return true;
+    }
+    try {
+      const result = wc.loadURL(url);
+      if (result?.catch) result.catch(() => {});
+      return true;
+    } catch {
+      this.replaceView(tab, url);
+      return true;
+    }
   }
 
   activate(id) {
@@ -384,7 +458,7 @@ class TabManager {
     tab.errorTarget = null;
     tab.errorUrl = null;
     tab.pendingHttpError = null;
-    tab.view.webContents.loadURL(url).catch(() => {});
+    this.loadIntoTab(tab, url);
     return url;
   }
 
@@ -395,7 +469,7 @@ class TabManager {
     tab.errorTarget = null;
     tab.errorUrl = null;
     tab.pendingHttpError = null;
-    tab.view.webContents.loadURL(url).catch(() => {});
+    this.loadIntoTab(tab, url);
     return true;
   }
 

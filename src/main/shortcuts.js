@@ -4,6 +4,9 @@
 // Web içeriği odaklıyken de çalışması için sekme tarafında kullanılır.
 function shortcutForInput(input) {
   if (!input || input.type !== 'keyDown') return null;
+  // Basılı tutulan tuşun oto-tekrarı kısayol üretmez (örn. Ctrl+T sekme seli).
+  // Electron Input alanı isAutoRepeat'tir; genel girdi nesneleri için repeat de kabul edilir.
+  if (input.isAutoRepeat === true || input.repeat === true) return null;
   const key = String(input.key ?? '');
   const lower = key.toLowerCase();
 

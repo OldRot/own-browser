@@ -4,6 +4,98 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { isAllowedUrl, isSafeExternalProtocol, looksLikeUrl, normalizeInput, sanitizeTitle } = require('../src/main/url-utils');
 
+// TabManager testleri için Electron'un WebContentsView'ı sahte sınıfla
+// değiştirilir (yalnızca bu test dosyasının sürecinde geçerli).
+class FakeWebContents {
+  constructor() {
+    this.id = ++FakeWebContents.nextId;
+    this.handlers = {};
+    this.loadedUrls = [];
+    this.destroyed = false;
+    this.zoomLevel = 0;
+    this.currentUrl = 'about:blank';
+    this.titleText = '';
+    this.windowOpenHandler = null;
+    this.navigationHistory = {
+      canGoBack: () => false,
+      canGoForward: () => false,
+      goBack: () => {},
+      goForward: () => {}
+    };
+  }
+
+  on(event, handler) { this.handlers[event] = handler; return this; }
+  loadURL(url) { this.currentUrl = url; this.loadedUrls.push(url); return Promise.resolve(); }
+  setZoomLevel(level) { this.zoomLevel = level; }
+  getZoomLevel() { return this.zoomLevel; }
+  getURL() { return this.currentUrl; }
+  getTitle() { return this.titleText; }
+  isDestroyed() { return this.destroyed; }
+  close() { this.destroyed = true; }
+  stop() {}
+  findInPage() { return 0; }
+  stopFindInPage() {}
+  setWindowOpenHandler(handler) { this.windowOpenHandler = handler; }
+}
+FakeWebContents.nextId = 0;
+
+class FakeWebContentsView {
+  constructor() {
+    this.webContents = new FakeWebContents();
+    this.visible = false;
+    this.bounds = null;
+  }
+
+  setVisible(visible) { this.visible = visible; }
+  setBounds(bounds) { this.bounds = bounds; }
+}
+
+try {
+  const electronPath = require.resolve('electron');
+  require.cache[electronPath] = {
+    id: electronPath,
+    filename: electronPath,
+    loaded: true,
+    exports: { WebContentsView: FakeWebContentsView }
+  };
+} catch {
+  // Electron paketi yoksa TabManager testleri gerçek hata ile başarısız olur.
+}
+
+const { TabManager } = require('../src/main/tab-manager');
+
+function makeManager() {
+  const sessions = [];
+  const external = [];
+  const window = {
+    sent: [],
+    destroyed: false,
+    isDestroyed() { return this.destroyed; },
+    getContentBounds() { return { width: 1000, height: 700 }; },
+    contentView: {
+      children: [],
+      addChildView(view) { this.children.push(view); },
+      removeChildView(view) { this.children = this.children.filter((child) => child !== view); }
+    },
+    webContents: {
+      send(channel, payload) { window.sent.push({ channel, payload }); }
+    }
+  };
+  const manager = new TabManager(window, 56, {
+    onSessionChange: (data) => sessions.push(data),
+    onNavigate: () => {},
+    onTitle: () => {},
+    onExternalProtocol: (url) => external.push(url)
+  });
+  return { manager, sessions, external, window };
+}
+
+function trigger(tab, event, ...args) {
+  const handler = tab.view.webContents.handlers[event];
+  assert.ok(handler, `handler kayıp: ${event}`);
+  return handler(...args);
+}
+
 test('normalizeInput accepts full HTTPS URLs', () => {
   assert.equal(normalizeInput('https://example.com/path'), 'https://example.com/path');
 });
@@ -55,4 +147,326 @@ test('isSafeExternalProtocol permits only mailto and tel schemes', () => {
 test('sanitizeTitle strips control characters and truncates', () => {
   assert.equal(sanitizeTitle('Merhaba\u0000 Dünya'), 'Merhaba Dünya');
   assert.equal(sanitizeTitle('x'.repeat(400)).length, 300);
+});
+
+test('normalizeInput handles uppercase scheme/host, www and trailing dot', () => {
+  assert.equal(normalizeInput('HTTP://EXAMPLE.COM'), 'http://example.com/');
+  assert.equal(normalizeInput('Http://Example.Com/Path'), 'http://example.com/Path');
+  assert.equal(normalizeInput('www.youtube.com/watch?v=abc'), 'https://www.youtube.com/watch?v=abc');
+  assert.equal(normalizeInput('youtube.com'), 'https://youtube.com/');
+  assert.equal(normalizeInput('example.com./path'), 'https://example.com./path');
+  assert.equal(normalizeInput('https://example.com.'), 'https://example.com./');
+});
+
+test('normalizeInput trims surrounding whitespace before classifying', () => {
+  assert.equal(normalizeInput('  https://example.com  '), 'https://example.com/');
+  assert.equal(normalizeInput('\t\n example.com\t'), 'https://example.com/');
+  assert.equal(normalizeInput('  youtube  '), 'https://www.google.com/search?q=youtube');
+  assert.equal(normalizeInput('   '), 'about:blank');
+});
+
+test('normalizeInput encodes Turkish search queries', () => {
+  assert.equal(normalizeInput('istanbul hava durumu'), 'https://www.google.com/search?q=istanbul%20hava%20durumu');
+  assert.equal(normalizeInput('şeker'), 'https://www.google.com/search?q=%C5%9Feker');
+  assert.equal(normalizeInput('İzmir'), 'https://www.google.com/search?q=%C4%B0zmir');
+  assert.equal(normalizeInput('çay & kahve'), 'https://www.google.com/search?q=%C3%A7ay%20%26%20kahve');
+});
+
+test('normalizeInput keeps schemeless host:port working (no regression)', () => {
+  assert.equal(normalizeInput('localhost:3000'), 'https://localhost:3000/');
+  assert.equal(normalizeInput('example.com:8080/path?x=1'), 'https://example.com:8080/path?x=1');
+  assert.equal(normalizeInput('127.0.0.1:8080'), 'https://127.0.0.1:8080/');
+  assert.equal(normalizeInput('[::1]:3000'), 'https://[::1]:3000/');
+  assert.equal(normalizeInput('[::1]'), 'https://[::1]/');
+  assert.equal(looksLikeUrl('[::1]:3000'), true);
+  assert.equal(looksLikeUrl('example.com:abc'), false);
+});
+
+test('normalizeInput turns schemed single-label hosts into searches (localhost/IP hariç)', () => {
+  assert.equal(normalizeInput('https://youtube'), 'https://www.google.com/search?q=youtube');
+  assert.equal(normalizeInput('HTTPS://YOUTUBE'), 'https://www.google.com/search?q=youtube');
+  assert.equal(normalizeInput('  https://youtube  '), 'https://www.google.com/search?q=youtube');
+  assert.equal(normalizeInput('https://youtube/'), 'https://www.google.com/search?q=youtube');
+  assert.equal(normalizeInput('https://youtube./'), 'https://www.google.com/search?q=youtube');
+  assert.equal(normalizeInput('http:youtube'), 'https://www.google.com/search?q=youtube');
+  assert.equal(normalizeInput('https://youtube/watch?v=abc'), 'https://www.google.com/search?q=youtube%2Fwatch%3Fv%3Dabc');
+  assert.equal(
+    normalizeInput('https://youtube/şeker?q=türkçe'),
+    'https://www.google.com/search?q=youtube%2F%C5%9Feker%3Fq%3Dt%C3%BCrk%C3%A7e'
+  );
+  // İstisnalar URL olarak kalır.
+  assert.equal(normalizeInput('https://localhost:3000'), 'https://localhost:3000/');
+  assert.equal(normalizeInput('https://127.0.0.1:8080'), 'https://127.0.0.1:8080/');
+  assert.equal(normalizeInput('https://[::1]:3000/dev'), 'https://[::1]:3000/dev');
+  assert.equal(normalizeInput('https://sub.localhost:3000'), 'https://sub.localhost:3000/');
+  // Özel arama motoru şablonu tek etiketli şemalı girdide de uygulanır.
+  assert.equal(
+    normalizeInput('https://youtube', 'https://html.duckduckgo.com/html/?q='),
+    'https://html.duckduckgo.com/html/?q=youtube'
+  );
+  // İzin verilmeyen şema tek etiketli olsa bile aramaya değil boş sayfaya düşer.
+  assert.equal(normalizeInput('ftp://youtube'), 'about:blank');
+});
+
+test('normalizeInput treats invalid-port host:port attempts as searches, not schemes', () => {
+  assert.equal(normalizeInput('example.com:abc'), 'https://www.google.com/search?q=example.com%3Aabc');
+  assert.equal(normalizeInput('example.com:'), 'https://www.google.com/search?q=example.com%3A');
+  assert.equal(normalizeInput('localhost:'), 'https://www.google.com/search?q=localhost%3A');
+  assert.equal(normalizeInput('example.com:99999'), 'https://www.google.com/search?q=example.com%3A99999');
+  assert.equal(normalizeInput('999.999.999.999'), 'https://www.google.com/search?q=999.999.999.999');
+});
+
+test('normalizeInput treats protocol-relative input as schemeless host', () => {
+  assert.equal(normalizeInput('//example.com/path'), 'https://example.com/path');
+  assert.equal(normalizeInput('//localhost:3000'), 'https://localhost:3000/');
+  assert.equal(normalizeInput('//youtube'), 'https://www.google.com/search?q=youtube');
+  assert.equal(normalizeInput('//javascript:alert(1)'), 'https://www.google.com/search?q=javascript%3Aalert(1)');
+});
+
+test('normalizeInput blocks uppercase dangerous schemes', () => {
+  assert.equal(normalizeInput('JAVASCRIPT:alert(1)'), 'about:blank');
+  assert.equal(normalizeInput('DATA:text/html,test'), 'about:blank');
+  assert.equal(normalizeInput('FILE:///C:/secret.txt'), 'about:blank');
+});
+
+test('TabManager tolerates unknown tab ids', () => {
+  const { manager } = makeManager();
+  assert.equal(manager.activate('yok'), null);
+  assert.equal(manager.close('yok'), false);
+  assert.equal(manager.navigate('yok', 'example.com'), null);
+  assert.equal(manager.reload('yok'), false);
+  assert.deepEqual(manager.state(), { tabs: [], activeId: null });
+});
+
+test('TabManager.navigate with empty input loads about:blank', () => {
+  const { manager } = makeManager();
+  const tab = manager.create({ url: 'https://example.com/' });
+  const internal = manager.get(tab.id);
+  assert.equal(manager.navigate(tab.id, ''), 'about:blank');
+  assert.equal(manager.navigate(tab.id, '   '), 'about:blank');
+  assert.deepEqual(internal.view.webContents.loadedUrls.slice(-2), ['about:blank', 'about:blank']);
+});
+
+test('TabManager.navigate sends schemed single-label host to search', () => {
+  const { manager } = makeManager();
+  const tab = manager.create({ url: 'about:blank' });
+  const internal = manager.get(tab.id);
+  assert.equal(manager.navigate(tab.id, 'https://youtube'), 'https://www.google.com/search?q=youtube');
+  assert.equal(internal.view.webContents.loadedUrls.at(-1), 'https://www.google.com/search?q=youtube');
+  assert.equal(manager.navigate(tab.id, 'youtube.com'), 'https://youtube.com/');
+});
+
+test('TabManager.reload in error state reloads the error target and clears flags', () => {
+  const { manager } = makeManager();
+  const tab = manager.create({ url: 'https://example.com/' });
+  const internal = manager.get(tab.id);
+  internal.errorTarget = 'https://bad.example/';
+  internal.errorUrl = 'https://bad.example/';
+  internal.pendingHttpError = { url: 'https://bad.example/', statusCode: 404, handled: true };
+  assert.equal(manager.reload(tab.id), true);
+  assert.equal(internal.view.webContents.loadedUrls.at(-1), 'https://bad.example/');
+  assert.equal(internal.errorTarget, null);
+  assert.equal(internal.errorUrl, null);
+  assert.equal(internal.pendingHttpError, null);
+});
+
+test('TabManager reload/navigate on a crashed tab replaces the view and keeps zoom', () => {
+  const { manager } = makeManager();
+  const tab = manager.create({ url: 'https://example.com/', zoomLevel: 1.5 });
+  const internal = manager.get(tab.id);
+  const crashedView = internal.view;
+  internal.crashed = true;
+  assert.equal(manager.reload(tab.id), true);
+  assert.notEqual(internal.view, crashedView);
+  assert.deepEqual(internal.view.webContents.loadedUrls, ['https://example.com/']);
+  assert.equal(internal.view.webContents.zoomLevel, 1.5);
+
+  internal.crashed = true;
+  const crashedView2 = internal.view;
+  assert.equal(manager.navigate(tab.id, 'example.org'), 'https://example.org/');
+  assert.notEqual(internal.view, crashedView2);
+  assert.deepEqual(internal.view.webContents.loadedUrls, ['https://example.org/']);
+  assert.equal(internal.view.webContents.zoomLevel, 1.5);
+});
+
+test('TabManager reload survives a destroyed webContents whose loadURL throws synchronously', () => {
+  const { manager } = makeManager();
+  const tab = manager.create({ url: 'https://example.com/' });
+  const internal = manager.get(tab.id);
+  const oldView = internal.view;
+  internal.view.webContents.destroyed = true;
+  internal.view.webContents.loadURL = () => { throw new Error('Object has been destroyed'); };
+  assert.equal(manager.reload(tab.id), true);
+  assert.notEqual(internal.view, oldView);
+  assert.deepEqual(internal.view.webContents.loadedUrls, ['https://example.com/']);
+});
+
+test('TabManager closing an error-page tab reopens its error target with zoom preserved', () => {
+  const { manager } = makeManager();
+  const tab = manager.create({ url: 'https://example.com/', zoomLevel: 1 });
+  const internal = manager.get(tab.id);
+  internal.errorTarget = 'https://bad.example/';
+  internal.errorUrl = 'https://bad.example/';
+  assert.equal(manager.close(tab.id), true);
+  const reopened = manager.reopenClosedTab();
+  assert.ok(reopened);
+  assert.equal(reopened.url, 'https://bad.example/');
+  assert.equal(reopened.zoomLevel, 1);
+  assert.equal(manager.get(reopened.id).view.webContents.zoomLevel, 1);
+});
+
+test('TabManager closing the last tab leaves an empty state that can reopen', () => {
+  const { manager } = makeManager();
+  const tab = manager.create({ url: 'https://example.com/' });
+  assert.equal(manager.close(tab.id), true);
+  assert.deepEqual(manager.state(), { tabs: [], activeId: null });
+  assert.equal(manager.close(tab.id), false);
+  const reopened = manager.reopenClosedTab();
+  assert.ok(reopened);
+  assert.equal(reopened.url, 'https://example.com/');
+  assert.equal(manager.state().tabs.length, 1);
+});
+
+test('TabManager did-navigate-in-page updates URL, title and session (main frame only)', () => {
+  const { manager, sessions } = makeManager();
+  const tab = manager.create({ url: 'https://example.com/' });
+  const internal = manager.get(tab.id);
+  const wc = internal.view.webContents;
+  wc.titleText = 'SPA Başlığı';
+  trigger(internal, 'did-navigate-in-page', {}, 'https://example.com/spa/route', true);
+  assert.equal(internal.url, 'https://example.com/spa/route');
+  assert.equal(internal.title, 'SPA Başlığı');
+  assert.equal(sessions.at(-1).tabs[0].url, 'https://example.com/spa/route');
+  assert.equal(sessions.at(-1).tabs[0].title, 'SPA Başlığı');
+  trigger(internal, 'did-navigate-in-page', {}, 'https://other.example/child', false);
+  assert.equal(internal.url, 'https://example.com/spa/route');
+});
+
+test('TabManager page-title-updated persists the session title', () => {
+  const { manager, sessions } = makeManager();
+  const tab = manager.create({ url: 'https://example.com/' });
+  const internal = manager.get(tab.id);
+  const before = sessions.length;
+  trigger(internal, 'page-title-updated', {}, 'Güncel Başlık');
+  assert.equal(internal.title, 'Güncel Başlık');
+  assert.ok(sessions.length > before);
+  assert.equal(sessions.at(-1).tabs[0].title, 'Güncel Başlık');
+});
+
+test('TabManager window.open denies javascript:/data: without external protocol call', () => {
+  const { manager, external } = makeManager();
+  const tab = manager.create({ url: 'https://example.com/' });
+  const internal = manager.get(tab.id);
+  const handler = internal.view.webContents.windowOpenHandler;
+  assert.equal(typeof handler, 'function');
+  assert.deepEqual(handler({ url: 'javascript:alert(1)' }), { action: 'deny' });
+  assert.deepEqual(handler({ url: 'data:text/html,test' }), { action: 'deny' });
+  assert.deepEqual(external, []);
+  assert.deepEqual(handler({ url: 'mailto:user@example.com' }), { action: 'deny' });
+  assert.deepEqual(external, ['mailto:user@example.com']);
+  const before = manager.state().tabs.length;
+  assert.deepEqual(handler({ url: 'https://example.org/popup' }), { action: 'deny' });
+  assert.equal(manager.state().tabs.length, before + 1);
+});
+
+test('TabManager will-redirect blocks dangerous schemes and only forwards mailto/tel', () => {
+  const { manager, external } = makeManager();
+  const tab = manager.create({ url: 'https://example.com/' });
+  const internal = manager.get(tab.id);
+  const redirect = internal.view.webContents.handlers['will-redirect'];
+  assert.equal(typeof redirect, 'function');
+  const eventFor = (url) => ({
+    url,
+    isMainFrame: true,
+    prevented: false,
+    preventDefault() { this.prevented = true; }
+  });
+  const httpsEvent = eventFor('https://example.org/son');
+  redirect(httpsEvent);
+  assert.equal(httpsEvent.prevented, false);
+  const jsEvent = eventFor('javascript:alert(1)');
+  redirect(jsEvent);
+  assert.equal(jsEvent.prevented, true);
+  assert.deepEqual(external, []);
+  const mailEvent = eventFor('mailto:user@example.com');
+  redirect(mailEvent);
+  assert.equal(mailEvent.prevented, true);
+  assert.deepEqual(external, ['mailto:user@example.com']);
+});
+
+test('TabManager favicon accepts bounded data URLs and falls back to later icons', () => {
+  const { manager } = makeManager();
+  const tab = manager.create({ url: 'https://example.com/' });
+  const internal = manager.get(tab.id);
+  const valid = 'data:image/png;base64,AAAA';
+  const oversized = `data:image/png;base64,${'A'.repeat(300 * 1024)}`;
+  trigger(internal, 'did-update-favicon', {}, [
+    { toDataURL: () => oversized },
+    { toDataURL: () => valid }
+  ]);
+  assert.equal(internal.favicon, valid);
+  trigger(internal, 'did-update-favicon', {}, [
+    { toDataURL: () => 'data:image/svg+xml;base64,AAAA' }
+  ]);
+  assert.equal(internal.favicon, valid);
+  trigger(internal, 'did-update-favicon', {}, [
+    { toDataURL: () => 'data:image/webp;base64,BBBB' }
+  ]);
+  assert.equal(internal.favicon, 'data:image/webp;base64,BBBB');
+});
+
+test('TabManager zoom-changed clamps and persists the session', () => {
+  const { manager, sessions } = makeManager();
+  const tab = manager.create({ url: 'https://example.com/' });
+  const internal = manager.get(tab.id);
+  const before = sessions.length;
+  trigger(internal, 'zoom-changed', {}, 99);
+  assert.equal(internal.zoomLevel, 5);
+  assert.ok(sessions.length > before);
+  assert.equal(sessions.at(-1).tabs[0].zoomLevel, 5);
+});
+
+test('TabManager crash recovery replaces the view and preserves zoomLevel', async () => {
+  const { manager } = makeManager();
+  const tab = manager.create({ url: 'https://example.com/', zoomLevel: 2 });
+  const internal = manager.get(tab.id);
+  const crashedView = internal.view;
+  trigger(internal, 'render-process-gone', {}, { reason: 'crashed' });
+  assert.equal(internal.crashed, true);
+  assert.equal(internal.recovering, true);
+  await new Promise((resolve) => setTimeout(resolve, 700));
+  assert.notEqual(internal.view, crashedView);
+  assert.deepEqual(internal.view.webContents.loadedUrls, ['https://example.com/']);
+  assert.equal(internal.view.webContents.zoomLevel, 2);
+  assert.equal(internal.zoomLevel, 2);
+});
+
+test('TabManager did-finish-load on own-error page does not reset consecutiveRecoveries', () => {
+  const { manager } = makeManager();
+  const tab = manager.create({ url: 'https://example.com/' });
+  const internal = manager.get(tab.id);
+  const wc = internal.view.webContents;
+  internal.consecutiveRecoveries = 2;
+  internal.loading = true;
+  wc.currentUrl = 'own-error://page?target=https%3A%2F%2Fbad.example%2F';
+  trigger(internal, 'did-finish-load');
+  // Hata sayfası yüklendi ama gerçek hedef kurtulmadı: sayaç korunur.
+  assert.equal(internal.consecutiveRecoveries, 2);
+  assert.equal(internal.loading, false);
+  wc.currentUrl = 'https://example.com/';
+  trigger(internal, 'did-finish-load');
+  assert.equal(internal.consecutiveRecoveries, 0);
+});
+
+test('TabManager manual reload cancels a pending automatic crash recovery', async () => {
+  const { manager } = makeManager();
+  const tab = manager.create({ url: 'https://example.com/' });
+  const internal = manager.get(tab.id);
+  trigger(internal, 'render-process-gone', {}, { reason: 'crashed' });
+  assert.equal(internal.recoveryScheduled, true);
+  assert.equal(manager.reload(tab.id), true);
+  const viewAfterReload = internal.view;
+  await new Promise((resolve) => setTimeout(resolve, 650));
+  assert.equal(internal.view, viewAfterReload);
+  assert.deepEqual(internal.view.webContents.loadedUrls, ['https://example.com/']);
 });

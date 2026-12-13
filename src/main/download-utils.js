@@ -9,9 +9,14 @@ function normalizeDownloadState(state, paused = false) {
 }
 
 function normalizeDownloadCapabilities(state, paused = false, canResume = false) {
+  const resumable = Boolean(canResume);
+  let normalizedState = normalizeDownloadState(state, paused);
+  // Devam ettirilemeyen bir indirme "paused" olarak gösterilirse arayüz ölü bir
+  // devam düğmesi çizer ve kayıt aktif sanılarak saklanır. Gerçeği yansıt.
+  if (normalizedState === 'paused' && !resumable) normalizedState = 'interrupted';
   return {
-    state: normalizeDownloadState(state, paused),
-    canResume: Boolean(canResume)
+    state: normalizedState,
+    canResume: resumable
   };
 }
 

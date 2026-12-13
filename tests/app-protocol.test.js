@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { buildErrorPage, buildErrorUrl, escapeHtml, isAllowedShellUrl, resolveRendererAsset } = require('../src/main/app-protocol');
+const { buildErrorPage, buildErrorUrl, escapeHtml, isAllowedErrorUrl, isAllowedShellUrl, resolveRendererAsset } = require('../src/main/app-protocol');
 
 test('resolveRendererAsset permits only the bundled renderer assets', () => {
   assert.equal(resolveRendererAsset('app://renderer/index.html'), 'index.html');
@@ -18,12 +18,34 @@ test('resolveRendererAsset rejects traversal, other hosts and schemes', () => {
   assert.equal(resolveRendererAsset('https://example.com/index.html'), null);
 });
 
+test('resolveRendererAsset rejects encoded separators, backslashes and authority tricks', () => {
+  assert.equal(resolveRendererAsset('app://renderer//index.html'), null);
+  assert.equal(resolveRendererAsset('app://renderer/index.html%2f..%2fmain.js'), null);
+  assert.equal(resolveRendererAsset('app://renderer/..%5cmain.js'), null);
+  assert.equal(resolveRendererAsset('app://renderer\\index.html'), null);
+  assert.equal(resolveRendererAsset('app://user@renderer/index.html'), null);
+  assert.equal(resolveRendererAsset('app://renderer:80/index.html'), null);
+});
+
+test('isAllowedErrorUrl permits only the exact own-error page origin', () => {
+  assert.equal(isAllowedErrorUrl('own-error://page'), true);
+  assert.equal(isAllowedErrorUrl('own-error://page?target=https%3A%2F%2Fexample.com'), true);
+  assert.equal(isAllowedErrorUrl('own-error://page/?target=x'), true);
+  assert.equal(isAllowedErrorUrl('own-error://page:123?target=x'), false);
+  assert.equal(isAllowedErrorUrl('own-error://user@page?target=x'), false);
+  assert.equal(isAllowedErrorUrl('own-error://page/evil?target=x'), false);
+  assert.equal(isAllowedErrorUrl('own-error://page.evil.com'), false);
+  assert.equal(isAllowedErrorUrl('own-error://page@evil.com'), false);
+});
+
 test('isAllowedShellUrl permits only the bundled shell document', () => {
   assert.equal(isAllowedShellUrl('app://renderer/index.html'), true);
   assert.equal(isAllowedShellUrl('app://renderer/styles.css'), false);
   assert.equal(isAllowedShellUrl('app://renderer/renderer.js'), false);
   assert.equal(isAllowedShellUrl('https://example.com'), false);
   assert.equal(isAllowedShellUrl('file:///C:/secret.txt'), false);
+  assert.equal(isAllowedShellUrl('app://user@renderer/index.html'), false);
+  assert.equal(isAllowedShellUrl('app://renderer:80/index.html'), false);
 });
 
 test('buildErrorUrl accepts only HTTP(S) targets and encodes details', () => {
@@ -49,6 +71,17 @@ test('buildErrorPage is script-free and escapes untrusted content', () => {
   assert.ok(!html.includes('<img src=x'));
   assert.ok(html.includes('Tekrar dene'));
   assert.ok(html.includes('href="https://example.com/?q=%3Cscript%3E"'));
+});
+
+test('buildErrorPage resists scheme smuggling via whitespace, case and control characters', () => {
+  for (const target of [' javascript:alert(1)', '\x01javascript:alert(1)', 'JaVaScRiPt:alert(1)', '\tdata:text/html,hi', '//evil.example/phish']) {
+    const html = buildErrorPage(target, 'Blocked', -10);
+    assert.ok(html.includes('href="#"'), JSON.stringify(target));
+  }
+  const html = buildErrorPage('HTTPS://EXAMPLE.COM/Path', 'Blocked', -10);
+  assert.ok(html.includes('href="https://example.com/Path"'));
+  assert.equal(buildErrorUrl('//evil.example/phish', 'Blocked', -10), null);
+  assert.equal(buildErrorUrl(' javascript:alert(1)', 'Blocked', -10), null);
 });
 
 test('buildErrorPage never links to non-http(s) targets', () => {

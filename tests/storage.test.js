@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const { BrowserHistory, BookmarkStore, JsonStore } = require('../src/main/storage');
+const { BrowserHistory, BookmarkStore, DebouncedWriter, JsonStore } = require('../src/main/storage');
 
 async function temporaryDirectory() {
   return fs.mkdtemp(path.join(os.tmpdir(), 'own-browser-'));
@@ -175,4 +175,104 @@ test('BookmarkStore remove preserves other bookmarks and ignores unknown IDs', a
   assert.equal(items.length, 1);
   assert.equal(items[0].url, 'https://two.test');
   await fs.rm(directory, { recursive: true, force: true });
+});
+
+test('JsonStore returns fallback when stored JSON shape mismatches the fallback', async () => {
+  const directory = await temporaryDirectory();
+  const file = path.join(directory, 'data.json');
+  await fs.writeFile(file, JSON.stringify([{ url: 'https://example.com' }]), 'utf8');
+  const store = new JsonStore(file, { entries: [] });
+  assert.deepEqual(await store.read(), { entries: [] });
+  const primitive = new JsonStore(path.join(directory, 'num.json'), { value: 7 });
+  await fs.writeFile(path.join(directory, 'num.json'), '42', 'utf8');
+  assert.deepEqual(await primitive.read(), { value: 7 });
+  await fs.rm(directory, { recursive: true, force: true });
+});
+
+test('JsonStore concurrent corrupt reads fall back and keep a backup', async () => {
+  const directory = await temporaryDirectory();
+  const file = path.join(directory, 'data.json');
+  await fs.writeFile(file, '{ broken', 'utf8');
+  const store = new JsonStore(file, { value: 3 });
+  const results = await Promise.all([store.read(), store.read(), store.read()]);
+  assert.deepEqual(results, [{ value: 3 }, { value: 3 }, { value: 3 }]);
+  const backups = (await fs.readdir(directory)).filter((name) => name.startsWith('data.json.corrupt-'));
+  assert.ok(backups.length >= 1);
+  for (const backup of backups) {
+    assert.equal(await fs.readFile(path.join(directory, backup), 'utf8'), '{ broken');
+  }
+  await fs.rm(directory, { recursive: true, force: true });
+});
+
+test('JsonStore flush waits for a pending write', async () => {
+  const directory = await temporaryDirectory();
+  const file = path.join(directory, 'data.json');
+  const store = new JsonStore(file, { value: 0 });
+  const pending = store.write({ value: 9 });
+  await store.flush();
+  assert.deepEqual(JSON.parse(await fs.readFile(file, 'utf8')), { value: 9 });
+  await pending;
+  await fs.rm(directory, { recursive: true, force: true });
+});
+
+test('BrowserHistory and BookmarkStore filter invalid persisted entries', async () => {
+  const directory = await temporaryDirectory();
+  const historyFile = path.join(directory, 'history.json');
+  await fs.writeFile(historyFile, JSON.stringify({
+    entries: [null, 5, 'x', { title: 'no url' }, { url: 42 }, { id: 'ok', url: 'https://example.com', title: 'ok' }]
+  }), 'utf8');
+  const history = new BrowserHistory(historyFile);
+  assert.deepEqual((await history.list()).map((e) => e.url), ['https://example.com']);
+
+  const bookmarkFile = path.join(directory, 'bookmarks.json');
+  await fs.writeFile(bookmarkFile, JSON.stringify({
+    items: [null, { url: '' }, { id: 'b1', url: 'https://one.test', title: 'One' }]
+  }), 'utf8');
+  const bookmarks = new BookmarkStore(bookmarkFile);
+  assert.deepEqual((await bookmarks.list()).map((e) => e.url), ['https://one.test']);
+  await fs.rm(directory, { recursive: true, force: true });
+});
+
+test('DebouncedWriter coalesces schedules and flush writes the latest value immediately', async () => {
+  const writes = [];
+  const writer = new DebouncedWriter(async (value) => { writes.push(value); }, 1000);
+  writer.schedule('first');
+  writer.schedule('second');
+  await writer.flush();
+  assert.deepEqual(writes, ['second']);
+  writer.schedule('third');
+  await writer.flush();
+  assert.deepEqual(writes, ['second', 'third']);
+});
+
+test('DebouncedWriter flush with nothing pending is a no-op', async () => {
+  const writes = [];
+  const writer = new DebouncedWriter(async (value) => { writes.push(value); }, 10);
+  await writer.flush();
+  assert.deepEqual(writes, []);
+});
+
+test('DebouncedWriter writes after the delay when flush is not called', async () => {
+  const writes = [];
+  const writer = new DebouncedWriter(async (value) => { writes.push(value); }, 10);
+  writer.schedule('later');
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.deepEqual(writes, ['later']);
+});
+
+test('DebouncedWriter recovers its queue after a failed write', async () => {
+  const writes = [];
+  let shouldFail = true;
+  const errors = [];
+  const writer = new DebouncedWriter(async (value) => {
+    if (shouldFail) throw new Error('disk full');
+    writes.push(value);
+  }, 10, (error) => errors.push(error));
+  writer.schedule('bad');
+  await assert.rejects(writer.flush());
+  shouldFail = false;
+  writer.schedule('good');
+  await writer.flush();
+  assert.deepEqual(writes, ['good']);
+  assert.equal(errors.length, 0);
 });

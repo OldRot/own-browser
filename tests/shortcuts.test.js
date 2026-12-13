@@ -27,6 +27,17 @@ test('maps Alt arrow navigation', () => {
   assert.equal(shortcutForInput(key({ key: 'ArrowRight', alt: true })), 'go-forward');
 });
 
+test('ignores auto-repeat key events so holding Ctrl+T does not flood tabs', () => {
+  // Electron before-input-event Input alanında oto-tekrar isAutoRepeat'tir.
+  assert.equal(shortcutForInput(key({ key: 't', control: true, isAutoRepeat: true })), null);
+  assert.equal(shortcutForInput(key({ key: 'w', control: true, isAutoRepeat: true })), null);
+  assert.equal(shortcutForInput(key({ key: 'ArrowLeft', alt: true, isAutoRepeat: true })), null);
+  // Genel girdi nesnesindeki repeat alanı da kabul edilir.
+  assert.equal(shortcutForInput(key({ key: 't', control: true, repeat: true })), null);
+  // İlk basış (tekrar değil) kısayol üretmeye devam eder.
+  assert.equal(shortcutForInput(key({ key: 't', control: true, isAutoRepeat: false })), 'new-tab');
+});
+
 test('ignores plain keys, meta shortcuts and non-keyDown input', () => {
   assert.equal(shortcutForInput(key({ key: 'f' })), null);
   assert.equal(shortcutForInput(key({ key: 'f', meta: true })), null);

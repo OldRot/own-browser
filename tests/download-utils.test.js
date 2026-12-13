@@ -32,3 +32,25 @@ test('download records expose resumability separately from state', () => {
     canResume: false
   });
 });
+
+test('a paused download that cannot resume is reported as interrupted, not paused', () => {
+  assert.deepEqual(normalizeDownloadCapabilities('interrupted', true, false), {
+    state: 'interrupted',
+    canResume: false
+  });
+  assert.deepEqual(normalizeDownloadCapabilities('progressing', true, false), {
+    state: 'interrupted',
+    canResume: false
+  });
+});
+
+test('terminal states ignore the paused flag and resumability', () => {
+  assert.deepEqual(normalizeDownloadCapabilities('completed', true, true), {
+    state: 'completed',
+    canResume: true
+  });
+  assert.deepEqual(normalizeDownloadCapabilities('cancelled', true, false), {
+    state: 'cancelled',
+    canResume: false
+  });
+});

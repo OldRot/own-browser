@@ -41,6 +41,15 @@ test('permissionCheckAllows requires every media decision for unknown media type
   assert.equal(permissionCheckAllows('geolocation', ['allow'], 'unknown'), true);
 });
 
+test('permissionCheckAllows never lets a transient allow override a persistent block', () => {
+  assert.equal(permissionCheckAllows('media', ['block'], 'video', ['allow']), false);
+  assert.equal(permissionCheckAllows('media', ['block', 'block'], 'unknown', ['allow', 'allow']), false);
+  assert.equal(permissionCheckAllows('media', ['block', 'allow'], 'unknown', ['allow', 'allow']), false);
+  assert.equal(permissionCheckAllows('geolocation', ['block'], 'unknown', ['allow']), false);
+  assert.equal(permissionCheckAllows('media', [null], 'video', ['allow']), true);
+  assert.equal(permissionCheckAllows('media', ['allow'], 'video', ['allow']), true);
+});
+
 test('permissionCheckAllows does not let one transient media allow unlock unknown media', () => {
   assert.equal(permissionCheckAllows('media', ['allow'], 'unknown', ['allow']), false);
   assert.equal(permissionCheckAllows('media', ['allow'], 'unknown', ['allow', 'allow']), true);
@@ -74,6 +83,21 @@ test('resolvePermissionOrigin accepts requestingOrigin fallback and rejects unsa
   assert.equal(resolvePermissionOrigin('media', { securityOrigin: 'file:///tmp' }), null);
   assert.equal(resolvePermissionOrigin('media', { requestingUrl: 'javascript:alert(1)' }), null);
   assert.equal(resolvePermissionOrigin('media', {}), null);
+});
+
+test('resolvePermissionOrigin falls back past empty-string candidates', () => {
+  assert.equal(resolvePermissionOrigin('media', {
+    securityOrigin: '',
+    requestingUrl: 'https://fallback.example/page'
+  }, 'https://requesting.example'), 'https://fallback.example');
+  assert.equal(resolvePermissionOrigin('media', {
+    securityOrigin: '',
+    requestingUrl: ''
+  }, 'https://requesting.example'), 'https://requesting.example');
+  assert.equal(resolvePermissionOrigin('geolocation', {
+    requestingUrl: ''
+  }, 'https://requesting.example'), 'https://requesting.example');
+  assert.equal(resolvePermissionOrigin('media', { securityOrigin: '' }), null);
 });
 
 test('PermissionStore scopes decisions to origin and permission', async () => {

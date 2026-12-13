@@ -1,6 +1,6 @@
 # Own Browser — Yol Haritası
 
-> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.7.2
+> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.8.0
 > Mimari detaylar: [ARCHITECTURE.md](ARCHITECTURE.md) · Sürüm planları: [`plan/`](../plan)
 
 ## İlkeler
@@ -22,6 +22,7 @@
 | 0.6 | Kurtarılabilir navigasyon hata sayfaları (`own-error://`) | ✅ 0.7.0 içinde tamamlandı |
 | 0.7 | 0.6 + CI/Dependabot + find-in-page, zoom, oturum geri yükleme, kalıcı indirme geçmişi, arama motoru/tema ayarları | ✅ Kod tamamlandı (bkz. aşağıda kalanlar) |
 | 0.7.1 | Arayüz, TAILLESS FOX arşiv sitesinin tasarım diliyle yenilendi (renk token'ları, Inter/JetBrains Mono, tilki amblemi, her zaman koyu header) | ✅ Kod tamamlandı |
+| 0.8.0 | 5 ajanlı sorunsuzlaştırma turu: kalıcı permission-block bypass'ı kapatıldı, çökmüş sekmede reload/onarım, kapanışta flush, bozuk oturum kayıtlarının elenmesi, renderer focus/find düzeltmeleri, flaky testlerin giderilmesi (128 birim testi) | ✅ Kod tamamlandı |
 
 > Not: 0.6 ayrı bir installer olarak yayımlanmadı; hata sayfası çalışması, altyapı ve
 > özellik paketiyle birlikte doğrudan **0.7.0** sürümüne alındı.
@@ -84,6 +85,11 @@ yeniden denenebilir bir hata deneyimi. Plan: `plan/feature-browser-errors-0.6.md
 
 ## Değişiklik Kayıtları
 
+- **2026-12-13 (0.8.0):** Beş ajanlı denetim turu — transient izinlerin kalıcı "engelle" kararını
+  ezmesi kapatıldı; tek-etiketli host'lar adres çubuğunda ve oturumda eleniyor; çökmüş sekmede
+  reload view yeniliyor; session/indirme kayıtları `before-quit`'te flush ediliyor; renderer'da
+  find/focus-trap/sekme odağı düzeltmeleri; smoke/UI audit polling'e çevrilerek flake giderildi;
+  `@electron/fuses` bildirilen devDependency oldu.
 - **2026-12-13 (0.7.2):** Adres çubuğu düzeltmesi — tek kelimelik girdiler (`youtube` gibi) artık
   arama motoruna gidiyor; `localhost:3000` / `host:port` girdileri URL olarak çalışıyor.
 - **2026-12-13 (0.7.1):** Shell arayüzü ve hata sayfası, TAILLESS FOX arşiv sitesiyle aynı tasarım

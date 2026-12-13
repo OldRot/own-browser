@@ -16,16 +16,21 @@ class JsonStore {
     try {
       const raw = await fs.readFile(this.filePath, 'utf8');
       const parsed = JSON.parse(raw);
-      return parsed && typeof parsed === 'object' ? parsed : structuredClone(this.fallback);
+      if (!parsed || typeof parsed !== 'object') return structuredClone(this.fallback);
+      // Dizi/object şekli fallback ile uyuşmuyorsa bozuk kabul edip fallback dön.
+      if (Array.isArray(parsed) !== Array.isArray(this.fallback)) return structuredClone(this.fallback);
+      return parsed;
     } catch (error) {
       if (error.code === 'ENOENT') return structuredClone(this.fallback);
       if (error instanceof SyntaxError) {
-        const backupPath = `${this.filePath}.corrupt-${Date.now()}`;
+        const backupPath = `${this.filePath}.corrupt-${Date.now()}-${crypto.randomUUID()}`;
         try {
           await fs.rename(this.filePath, backupPath);
           console.error(`[storage] Bozuk veri yedeklendi: ${backupPath}`);
         } catch (backupError) {
-          console.error(`[storage] ${this.filePath} okunamadı ve yedeklenemedi:`, backupError);
+          if (backupError.code !== 'ENOENT') {
+            console.error(`[storage] ${this.filePath} okunamadı ve yedeklenemedi:`, backupError);
+          }
         }
         return structuredClone(this.fallback);
       }
@@ -50,6 +55,60 @@ class JsonStore {
     this.writeQueue = operation.catch(() => {});
     return operation;
   }
+
+  // Bekleyen yazmaların tamamlanmasını bekler (uygulama kapanışı gibi).
+  async flush() {
+    await this.writeQueue;
+  }
+}
+
+// Debounce'lu yazıcı: ardışık schedule çağrılarını tek yazmaya indirir.
+// flush() bekleyen değeri hemen yazar; zamanlayıcı yolu hataları onError'a bildirir,
+// açık flush() çağrısı hatayı çağırana bırakır.
+class DebouncedWriter {
+  constructor(write, delayMs = 0, onError = null) {
+    this.write = write;
+    this.delayMs = Number.isFinite(delayMs) && delayMs >= 0 ? delayMs : 0;
+    this.onError = onError;
+    this.timer = null;
+    this.pendingValue = undefined;
+    this.hasPending = false;
+    this.writeQueue = Promise.resolve();
+  }
+
+  schedule(value) {
+    this.pendingValue = value;
+    this.hasPending = true;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.flush().catch((error) => this.reportError(error));
+    }, this.delayMs);
+  }
+
+  reportError(error) {
+    if (this.onError) this.onError(error);
+    else console.error('[storage] debounce yazma başarısız:', error);
+  }
+
+  flush() {
+    if (this.timer) {
+      clearTimeout(this.timer);
+      this.timer = null;
+    }
+    if (!this.hasPending) return this.writeQueue;
+    const value = this.pendingValue;
+    this.pendingValue = undefined;
+    this.hasPending = false;
+    const operation = this.writeQueue.then(() => this.write(value));
+    this.writeQueue = operation.catch(() => {});
+    return operation;
+  }
+}
+
+function isStoredEntry(entry) {
+  return Boolean(entry) && typeof entry === 'object' && !Array.isArray(entry)
+    && typeof entry.url === 'string' && entry.url.length > 0;
 }
 
 class BrowserHistory {
@@ -72,7 +131,8 @@ class BrowserHistory {
 
   async list() {
     const data = await this.store.read();
-    return Array.isArray(data.entries) ? data.entries : [];
+    if (!Array.isArray(data.entries)) return [];
+    return data.entries.filter(isStoredEntry).slice(0, this.limit);
   }
 
   add(entry) {
@@ -130,7 +190,7 @@ class BookmarkStore {
 
   async list() {
     const data = await this.store.read();
-    return Array.isArray(data.items) ? data.items : [];
+    return Array.isArray(data.items) ? data.items.filter(isStoredEntry) : [];
   }
 
   mutate(mutator) {
@@ -166,4 +226,4 @@ class BookmarkStore {
   }
 }
 
-module.exports = { BrowserHistory, BookmarkStore, JsonStore };
+module.exports = { BrowserHistory, BookmarkStore, DebouncedWriter, JsonStore };

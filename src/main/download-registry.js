@@ -1,14 +1,25 @@
 'use strict';
 
+const RESTORED_STATES = new Set(['downloading', 'paused', 'interrupted', 'completed', 'cancelled']);
+
+function sanitizeLimit(value, fallback) {
+  return Number.isFinite(value) && value > 0 ? Math.max(1, Math.floor(value)) : fallback;
+}
+
+function sanitizeBytes(value) {
+  return Number.isFinite(value) ? Math.max(0, value) : 0;
+}
+
 class DownloadRegistry {
   constructor({ historyLimit = 100, activeLimit = 100 } = {}) {
-    this.historyLimit = historyLimit;
-    this.activeLimit = activeLimit;
+    this.historyLimit = sanitizeLimit(historyLimit, 100);
+    this.activeLimit = sanitizeLimit(activeLimit, 100);
     this.active = new Map();
     this.history = new Map();
   }
 
   track(id, item) {
+    if (!id) return;
     this.active.set(id, item);
     while (this.active.size > this.activeLimit) {
       this.active.delete(this.active.keys().next().value);
@@ -20,6 +31,7 @@ class DownloadRegistry {
   }
 
   update(id, record) {
+    if (!id || !record || typeof record !== 'object') return record;
     this.history.delete(id);
     this.history.set(id, record);
     while (this.history.size > this.historyLimit) {
@@ -45,25 +57,35 @@ class DownloadRegistry {
   }
 
   // Diskten geri yüklenen kayıtlar yalnızca görüntüleme amaçlıdır; aktif item'ları yoktur.
+  // Açılışta hâlâ "indiriyor/duraklatılmış" görünen kayıt, kontrolleri olmayan ölü
+  // düğmeler üretir; bu yüzden indirilen ve duraklatılan kayıtlar da interrupted olur.
   restore(records) {
     if (!Array.isArray(records)) return 0;
     let restored = 0;
+    const seen = new Set();
     for (const record of records) {
       if (!record || typeof record !== 'object') continue;
       if (typeof record.id !== 'string' || !record.id) continue;
-      if (typeof record.filename !== 'string' || !record.filename) continue;
+      if (typeof record.filename !== 'string' || !record.filename.trim()) continue;
+      const isDuplicate = seen.has(record.id);
+      seen.add(record.id);
+      const totalBytes = sanitizeBytes(record.totalBytes);
+      let receivedBytes = sanitizeBytes(record.receivedBytes);
+      if (totalBytes > 0 && receivedBytes > totalBytes) receivedBytes = totalBytes;
+      let state = 'interrupted';
+      if (RESTORED_STATES.has(record.state) && record.state !== 'downloading' && record.state !== 'paused') {
+        state = record.state;
+      }
       this.history.delete(record.id);
       this.history.set(record.id, {
         id: record.id,
         filename: record.filename.slice(0, 512),
-        receivedBytes: Number.isFinite(record.receivedBytes) ? record.receivedBytes : 0,
-        totalBytes: Number.isFinite(record.totalBytes) ? record.totalBytes : 0,
-        state: ['downloading', 'paused', 'interrupted', 'completed', 'cancelled'].includes(record.state)
-          ? (record.state === 'downloading' ? 'interrupted' : record.state)
-          : 'interrupted',
+        receivedBytes,
+        totalBytes,
+        state,
         canResume: false
       });
-      restored += 1;
+      if (!isDuplicate) restored += 1;
       while (this.history.size > this.historyLimit) {
         this.history.delete(this.history.keys().next().value);
       }

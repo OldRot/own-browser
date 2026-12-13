@@ -18,6 +18,7 @@ let state = {
 let panelMode = 'bookmarks';
 let panelTrigger = null;
 let pendingTabFocus = null;
+let lastActiveId = null;
 let toastTimer;
 
 const action = async (name, payload) => {
@@ -44,6 +45,10 @@ function showToast(message) {
 }
 
 function renderTabs() {
+  const focusedTabId = elements.tabs.contains(document.activeElement)
+    ? document.activeElement.closest?.('[data-tab-id]')?.dataset.tabId ?? document.activeElement.dataset?.tabId ?? null
+    : null;
+  if (pendingTabFocus && !state.tabs.some((tab) => tab.id === pendingTabFocus)) pendingTabFocus = null;
   elements.tabs.replaceChildren();
   for (const tab of state.tabs) {
     const item = document.createElement('div');
@@ -66,6 +71,7 @@ function renderTabs() {
 
     const close = document.createElement('button');
     close.className = 'tab-close';
+    close.tabIndex = -1;
     close.textContent = '×';
     close.title = 'Sekmeyi kapat';
     close.setAttribute('aria-label', `${tab.title} sekmesini kapat`);
@@ -77,6 +83,7 @@ function renderTabs() {
     item.append(icon, title, close);
     item.addEventListener('click', () => action('activate-tab', { id: tab.id }));
     item.addEventListener('keydown', (event) => {
+      if (event.target !== item) return;
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
         action('activate-tab', { id: tab.id });
@@ -98,6 +105,9 @@ function renderTabs() {
     });
     elements.tabs.append(item);
   }
+  if (focusedTabId && !pendingTabFocus) {
+    elements.tabs.querySelector(`[data-tab-id="${focusedTabId}"]`)?.focus();
+  }
   if (pendingTabFocus && state.activeId === pendingTabFocus) {
     const target = elements.tabs.querySelector(`[data-tab-id="${pendingTabFocus}"]`);
     pendingTabFocus = null;
@@ -107,26 +117,96 @@ function renderTabs() {
 
 function renderToolbar() {
   const tab = activeTab();
-  elements.address.value = tab?.url === 'about:blank' ? '' : (tab?.url ?? '');
+  if (document.activeElement !== elements.address) {
+    elements.address.value = tab?.url === 'about:blank' ? '' : (tab?.url ?? '');
+  }
   elements.loading.hidden = !tab?.loading;
   const secure = tab?.url?.startsWith('https://') ?? false;
+  const insecure = tab?.url?.startsWith('http://') ?? false;
   elements.securityMark.textContent = secure ? '◆' : '◇';
-  elements.securityMark.classList.toggle('insecure', Boolean(tab?.url) && !secure);
-  elements.securityMark.title = secure ? 'Güvenli HTTPS bağlantısı' : 'Güvenli olmayan bağlantı';
+  elements.securityMark.classList.toggle('insecure', Boolean(tab?.errorUrl) || insecure);
+  elements.securityMark.title = secure && !tab?.errorUrl
+    ? 'Güvenli HTTPS bağlantısı'
+    : tab?.errorUrl
+      ? 'Sayfa yüklenemedi'
+      : insecure
+        ? 'Güvenli olmayan bağlantı'
+        : '';
   elements.back.disabled = !tab?.canGoBack;
   elements.forward.disabled = !tab?.canGoForward;
-  const bookmarked = state.bookmarks.some((item) => item.url === tab?.url);
+  const canBookmark = Boolean(tab?.url)
+    && tab.url !== 'about:blank'
+    && !tab.errorUrl
+    && /^https?:\/\//.test(tab.url);
+  const bookmarked = canBookmark && state.bookmarks.some((item) => item.url === tab?.url);
+  elements.bookmark.disabled = !canBookmark;
   elements.bookmark.textContent = bookmarked ? '★' : '☆';
-  elements.bookmark.title = bookmarked ? 'Favorilerden çıkar' : 'Favoriye ekle';
+  elements.bookmark.title = !canBookmark
+    ? 'Bu sayfa favorilere eklenemez'
+    : bookmarked
+      ? 'Favorilerden çıkar'
+      : 'Favoriye ekle';
+  elements.bookmark.setAttribute('aria-label', elements.bookmark.title);
 }
 
 function render() {
+  const activeChanged = state.activeId !== lastActiveId;
+  const previousActiveId = lastActiveId;
+  lastActiveId = state.activeId;
   renderTabs();
   renderToolbar();
-  if (!elements.panel.hidden) renderPanel();
+  if (activeChanged && !elements.findbar.hidden) {
+    clearTimeout(findTimer);
+    elements.findCount.textContent = '';
+    if (previousActiveId && previousActiveId !== state.activeId) {
+      action('stop-find-in-page', { id: previousActiveId });
+    }
+    if (elements.findInput.value) runFind();
+  }
+  if (!elements.panel.hidden) {
+    const focused = document.activeElement;
+    const settingsSelectFocused = panelMode === 'settings'
+      && focused?.tagName === 'SELECT'
+      && elements.panel.contains(focused);
+    if (!settingsSelectFocused) renderPanel();
+  }
+}
+
+function capturePanelFocus() {
+  if (!elements.panel.contains(document.activeElement)) return null;
+  const focusable = focusablePanelElements();
+  return {
+    id: document.activeElement.id || null,
+    index: focusable.indexOf(document.activeElement),
+    scrollTop: elements.panel.scrollTop
+  };
+}
+
+function restorePanelFocus(saved) {
+  if (!saved) return;
+  elements.panel.scrollTop = saved.scrollTop;
+  if (saved.id) {
+    const byId = document.getElementById(saved.id);
+    if (byId && elements.panel.contains(byId)) {
+      byId.focus();
+      return;
+    }
+  }
+  if (saved.index < 0) return;
+  const focusable = focusablePanelElements();
+  focusable[Math.min(saved.index, focusable.length - 1)]?.focus();
 }
 
 function renderPanel() {
+  const savedFocus = capturePanelFocus();
+  try {
+    renderPanelContent();
+  } finally {
+    restorePanelFocus(savedFocus);
+  }
+}
+
+function renderPanelContent() {
   const titles = { bookmarks: 'Favoriler', history: 'Geçmiş', downloads: 'İndirmeler', permissions: 'Site izinleri', settings: 'Ayarlar' };
   elements.panelTitle.textContent = titles[panelMode];
   elements.clearHistory.hidden = panelMode !== 'history';
@@ -169,6 +249,7 @@ function renderPanel() {
       remove.className = 'panel-remove';
       remove.textContent = '×';
       remove.title = 'Favoriyi kaldır';
+      remove.setAttribute('aria-label', 'Favoriyi kaldır');
       remove.addEventListener('click', async (event) => {
         event.stopPropagation();
         const result = await action('remove-bookmark', { id: item.id });
@@ -237,6 +318,7 @@ function renderDownloads() {
         resume.className = 'panel-remove';
         resume.textContent = '▶';
         resume.title = 'İndirmeye devam et';
+        resume.setAttribute('aria-label', 'İndirmeye devam et');
         resume.addEventListener('click', async (event) => {
           event.stopPropagation();
           await action('resume-download', { id: item.id });
@@ -247,6 +329,7 @@ function renderDownloads() {
         pause.className = 'panel-remove';
         pause.textContent = 'Ⅱ';
         pause.title = 'İndirmeyi duraklat';
+        pause.setAttribute('aria-label', 'İndirmeyi duraklat');
         pause.addEventListener('click', async (event) => {
           event.stopPropagation();
           await action('pause-download', { id: item.id });
@@ -257,6 +340,7 @@ function renderDownloads() {
       cancel.className = 'panel-remove';
       cancel.textContent = '×';
       cancel.title = 'İndirmeyi iptal et';
+      cancel.setAttribute('aria-label', 'İndirmeyi iptal et');
       cancel.addEventListener('click', async (event) => {
         event.stopPropagation();
         await action('cancel-download', { id: item.id });
@@ -301,6 +385,7 @@ function renderPermissions() {
     remove.className = 'panel-remove';
     remove.textContent = '×';
     remove.title = 'Kararı kaldır';
+    remove.setAttribute('aria-label', 'Site izin kararını kaldır');
     remove.addEventListener('click', async () => {
       const items = await action('remove-permission', {
         origin: item.origin,
@@ -333,7 +418,10 @@ function renderSettings() {
     }
     select.addEventListener('change', async () => {
       const result = await action('update-settings', onChange(select.value));
-      if (!result) return;
+      if (!result) {
+        renderPanel();
+        return;
+      }
       state.settings = result;
       applyTheme();
       showToast('Ayarlar kaydedildi');
@@ -415,13 +503,18 @@ function openPanel(mode, trigger) {
 }
 
 function focusablePanelElements() {
-  return [...elements.panel.querySelectorAll('button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+  return [...elements.panel.querySelectorAll('button:not([disabled]), select:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])')]
     .filter((element) => !element.hidden && element.offsetParent !== null);
 }
 
 async function navigateFromAddress() {
   const value = elements.address.value.trim();
-  if (!value) return;
+  if (!value) {
+    const tab = activeTab();
+    elements.address.value = tab?.url === 'about:blank' ? '' : (tab?.url ?? '');
+    elements.address.blur();
+    return;
+  }
   const tab = activeTab();
   if (!tab) return action('new-tab', { url: value });
   await action('navigate', { id: tab.id, url: value });
@@ -433,7 +526,13 @@ let findTimer = null;
 
 function openFindBar() {
   if (!activeTab()) return;
+  const wasVisible = !elements.findbar.hidden;
   elements.findbar.hidden = false;
+  if (wasVisible && elements.findInput.value) {
+    runFind({ findNext: true, forward: true });
+    elements.findInput.focus();
+    return;
+  }
   elements.findInput.focus();
   elements.findInput.select();
 }
@@ -446,6 +545,7 @@ function closeFindBar() {
 }
 
 function runFind({ findNext = false, forward = true } = {}) {
+  clearTimeout(findTimer);
   const tab = activeTab();
   if (!tab) return;
   const text = elements.findInput.value;
@@ -484,10 +584,16 @@ elements.forward.addEventListener('click', () => activeTab() && action('go-forwa
 elements.reload.addEventListener('click', () => activeTab() && action('reload', { id: state.activeId }));
 elements.address.addEventListener('keydown', (event) => {
   if (event.key === 'Enter') navigateFromAddress();
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    const tab = activeTab();
+    elements.address.value = tab?.url === 'about:blank' ? '' : (tab?.url ?? '');
+    elements.address.blur();
+  }
 });
 elements.address.addEventListener('focus', () => elements.address.select());
 elements.bookmark.addEventListener('click', async () => {
-  if (!activeTab()) return;
+  if (!activeTab() || elements.bookmark.disabled) return;
   const result = await action('toggle-bookmark', { id: state.activeId });
   if (!result) return;
   state.bookmarks = result.items;
@@ -545,7 +651,10 @@ window.addEventListener('keydown', (event) => {
       if (focusable.length === 0) return;
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
+      if (document.activeElement === document.body) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      } else if (event.shiftKey && document.activeElement === first) {
         event.preventDefault();
         last.focus();
       } else if (!event.shiftKey && document.activeElement === last) {
@@ -556,15 +665,15 @@ window.addEventListener('keydown', (event) => {
   }
   if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === 't') {
     event.preventDefault();
-    handleShortcut('reopen-closed-tab', state.activeId);
+    if (!event.repeat) handleShortcut('reopen-closed-tab', state.activeId);
   }
   if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 'f') {
     event.preventDefault();
-    openFindBar();
+    if (!event.repeat) openFindBar();
   }
   if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === 't') {
     event.preventDefault();
-    action('new-tab');
+    if (!event.repeat) action('new-tab');
   }
   if (event.ctrlKey && (event.key === '=' || event.key === '+')) {
     event.preventDefault();
@@ -584,14 +693,20 @@ window.addEventListener('keydown', (event) => {
   }
   if (event.ctrlKey && event.key.toLowerCase() === 'w' && activeTab()) {
     event.preventDefault();
-    action('close-tab', { id: state.activeId });
+    if (!event.repeat) action('close-tab', { id: state.activeId });
   }
   if (event.ctrlKey && event.key.toLowerCase() === 'l') {
     event.preventDefault();
     elements.address.focus();
   }
-  if (event.altKey && event.key === 'ArrowLeft' && activeTab()) action('go-back', { id: state.activeId });
-  if (event.altKey && event.key === 'ArrowRight' && activeTab()) action('go-forward', { id: state.activeId });
+  if (event.altKey && event.key === 'ArrowLeft' && activeTab()) {
+    event.preventDefault();
+    action('go-back', { id: state.activeId });
+  }
+  if (event.altKey && event.key === 'ArrowRight' && activeTab()) {
+    event.preventDefault();
+    action('go-forward', { id: state.activeId });
+  }
 });
 
 window.browserAPI.onState((nextState) => {
@@ -642,6 +757,7 @@ window.browserAPI.ready().then((initialState) => {
     if (panelState.open) {
       elements.panel.hidden = false;
       renderPanel();
+      elements.panelClose.focus();
     }
   }
   updatePanelButtonState();

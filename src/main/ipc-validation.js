@@ -20,7 +20,9 @@ function requireOrigin(value) {
   const origin = requireString(value, 'Origin', MAX_URL_LENGTH);
   try {
     const url = new URL(origin);
-    if (url.origin !== origin || !['http:', 'https:'].includes(url.protocol)) throw new Error();
+    if (!['http:', 'https:'].includes(url.protocol)) throw new Error();
+    if (url.username || url.password) throw new Error();
+    if ((url.pathname !== '/' && url.pathname !== '') || url.search || url.hash) throw new Error();
     return url.origin;
   } catch {
     throw new Error('Geçersiz origin');
@@ -29,7 +31,7 @@ function requireOrigin(value) {
 
 function requirePermission(value) {
   const permission = requireString(value, 'İzin', 128);
-  if (!/^[a-z][a-z0-9:-]*$/i.test(permission)) throw new Error('Geçersiz izin');
+  if (!/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*(?::[a-z][a-z0-9]*(?:-[a-z0-9]+)*)*$/.test(permission)) throw new Error('Geçersiz izin');
   return permission;
 }
 

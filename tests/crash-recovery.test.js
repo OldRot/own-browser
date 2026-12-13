@@ -21,3 +21,13 @@ test('planRecovery rejects invalid counts', () => {
   assert.equal(planRecovery(Number.NaN).shouldRecover, false);
   assert.equal(planRecovery('x').shouldRecover, false);
 });
+
+test('planRecovery boundary counts', () => {
+  assert.equal(planRecovery(Infinity).shouldRecover, false);
+  assert.equal(planRecovery(undefined).shouldRecover, false);
+  assert.equal(planRecovery(null).shouldRecover, false);
+  assert.deepEqual(planRecovery(2.9), { shouldRecover: true, delayMs: 1000 });
+  assert.deepEqual(planRecovery(3), { shouldRecover: true, delayMs: 2000 });
+  assert.equal(planRecovery(3.001).shouldRecover, true);
+  assert.equal(planRecovery(4).delayMs, 0);
+});

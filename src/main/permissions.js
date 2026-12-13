@@ -24,6 +24,7 @@ function permissionCheckKeys(permission, mediaType) {
 function permissionCheckAllows(permission, decisions, mediaType, transientDecisions = []) {
   const length = Math.max(decisions.length, transientDecisions.length);
   const combined = Array.from({ length }, (_value, index) => {
+    if (decisions[index] === 'block' || transientDecisions[index] === 'block') return 'block';
     if (transientDecisions[index] === 'allow') return 'allow';
     return decisions[index] ?? null;
   });
@@ -36,8 +37,8 @@ function permissionCheckAllows(permission, decisions, mediaType, transientDecisi
 function resolvePermissionOrigin(permission, details = {}, requestingOrigin = undefined) {
   const mediaPermission = permission === 'media' || permission === 'display-capture';
   const candidate = mediaPermission
-    ? (details?.securityOrigin ?? details?.requestingUrl ?? requestingOrigin)
-    : (details?.requestingUrl ?? requestingOrigin);
+    ? (details?.securityOrigin || details?.requestingUrl || requestingOrigin)
+    : (details?.requestingUrl || requestingOrigin);
   if (!candidate) return null;
   try {
     const url = new URL(candidate);

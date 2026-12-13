@@ -32,9 +32,31 @@ test('requireOrigin accepts only canonical HTTP origins', () => {
   assert.throws(() => requireOrigin('https://example.com/path'), /Geçersiz origin/);
 });
 
+test('requireOrigin normalizes default ports and case to the canonical origin', () => {
+  assert.equal(requireOrigin('https://example.com:443'), 'https://example.com');
+  assert.equal(requireOrigin('http://example.com:80'), 'http://example.com');
+  assert.equal(requireOrigin('HTTPS://EXAMPLE.COM'), 'https://example.com');
+  assert.equal(requireOrigin('https://example.com/'), 'https://example.com');
+  assert.equal(requireOrigin('https://example.com:8443'), 'https://example.com:8443');
+});
+
+test('requireOrigin rejects userinfo, query and fragment forms', () => {
+  assert.throws(() => requireOrigin('https://user@example.com'), /Geçersiz origin/);
+  assert.throws(() => requireOrigin('https://user:pass@example.com'), /Geçersiz origin/);
+  assert.throws(() => requireOrigin('https://example.com?x=1'), /Geçersiz origin/);
+  assert.throws(() => requireOrigin('https://example.com#frag'), /Geçersiz origin/);
+  assert.throws(() => requireOrigin('https://example.com:443/path'), /Geçersiz origin/);
+});
+
 test('requirePermission accepts bounded permission identifiers', () => {
   assert.equal(requirePermission('media:video'), 'media:video');
+  assert.equal(requirePermission('display-capture'), 'display-capture');
+  assert.equal(requirePermission('clipboard-sanitized-write'), 'clipboard-sanitized-write');
   assert.throws(() => requirePermission('media video'), /Geçersiz izin/);
+  assert.throws(() => requirePermission('MEDIA:VIDEO'), /Geçersiz izin/);
+  assert.throws(() => requirePermission('media:'), /Geçersiz izin/);
+  assert.throws(() => requirePermission('media::video'), /Geçersiz izin/);
+  assert.throws(() => requirePermission(':video'), /Geçersiz izin/);
   assert.throws(() => requirePermission('x'.repeat(129)), /çok uzun/);
 });
 

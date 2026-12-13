@@ -12,17 +12,38 @@ function clampZoomLevel(value) {
   return Math.min(MAX_ZOOM_LEVEL, Math.max(MIN_ZOOM_LEVEL, value));
 }
 
+// Tek etiketli hostname'ler (ör. https://youtube/) gerçek adres değildir;
+// normalizeInput artık bunları aramaya çevirir ancak bozuk/eski bir oturum
+// dosyasında şemalı hâliyle kalmış olabilirler. Oturuma yalnızca noktalı
+// hostname, localhost veya IP adresi içeren URL'ler geri yüklenebilir yazılır.
+function isRestorableSessionUrl(value) {
+  if (!isAllowedUrl(value)) return false;
+  if (value === 'about:blank') return true;
+  let hostname;
+  try {
+    hostname = new URL(value).hostname;
+  } catch {
+    return false;
+  }
+  const host = hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase();
+  if (host === 'localhost' || host.endsWith('.localhost')) return true;
+  if (host.includes(':')) return true;
+  if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) return true;
+  return host.includes('.') && host.split('.').every((label) => label.length > 0);
+}
+
 function effectiveTabUrl(tab) {
-  if (!tab) return null;
-  // Hata sayfası gösteriliyorsa gerçek hedef geri yüklenmeli.
-  const url = tab.errorTarget || tab.url;
-  return isAllowedUrl(url) ? url : null;
+  if (!tab || typeof tab !== 'object') return null;
+  // Hata sayfası gösteriliyorsa gerçek hedef geri yüklenmeli. Hedef geçersizse
+  // sekmenin kendi URL'sine düşülür; ikisi de geçersizse sekme atlanır.
+  if (isRestorableSessionUrl(tab.errorTarget)) return tab.errorTarget;
+  return isRestorableSessionUrl(tab.url) ? tab.url : null;
 }
 
 function serializeTabs(tabs, activeId) {
   const restored = [];
-  let activeIndex = 0;
-  for (const tab of tabs ?? []) {
+  let activeIndex = -1;
+  for (const tab of Array.isArray(tabs) ? tabs : []) {
     const url = effectiveTabUrl(tab);
     if (!url) continue;
     if (tab.id === activeId) activeIndex = restored.length;
@@ -32,10 +53,12 @@ function serializeTabs(tabs, activeId) {
       zoomLevel: clampZoomLevel(tab.zoomLevel)
     });
   }
+  const limited = restored.slice(0, MAX_RESTORED_TABS);
   return {
     version: SESSION_VERSION,
-    tabs: restored.slice(0, MAX_RESTORED_TABS),
-    activeIndex: restored.length ? Math.min(activeIndex, MAX_RESTORED_TABS - 1) : 0
+    tabs: limited,
+    // Aktif sekme sınır dışında kaldıysa yanlış sekmeyi aktif yapmak yerine ilk sekmeye düş.
+    activeIndex: activeIndex >= 0 && activeIndex < limited.length ? activeIndex : 0
   };
 }
 
@@ -47,8 +70,13 @@ function parseSession(data) {
   for (const entry of data.tabs) {
     if (tabs.length >= MAX_RESTORED_TABS) break;
     if (!entry || typeof entry !== 'object') continue;
-    const url = String(entry.url ?? '');
-    if (!isAllowedUrl(url) || url.startsWith('own-error://')) continue;
+    let url = typeof entry.url === 'string' ? entry.url : '';
+    if (!isRestorableSessionUrl(url)) {
+      // Hata sayfasındayken kapanışta gerçek hedef errorTarget altında olabilir.
+      const target = typeof entry.errorTarget === 'string' ? entry.errorTarget : '';
+      if (!target || !isRestorableSessionUrl(target)) continue;
+      url = target;
+    }
     tabs.push({
       url,
       title: sanitizeTitle(entry.title) || 'Yeni sekme',
@@ -69,6 +97,7 @@ module.exports = {
   MIN_ZOOM_LEVEL,
   MAX_ZOOM_LEVEL,
   clampZoomLevel,
+  isRestorableSessionUrl,
   parseSession,
   serializeTabs
 };
