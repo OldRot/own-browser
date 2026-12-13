@@ -1,6 +1,6 @@
 # Own Browser — Yol Haritası
 
-> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.7.1
+> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.7.2
 > Mimari detaylar: [ARCHITECTURE.md](ARCHITECTURE.md) · Sürüm planları: [`plan/`](../plan)
 
 ## İlkeler
@@ -84,6 +84,8 @@ yeniden denenebilir bir hata deneyimi. Plan: `plan/feature-browser-errors-0.6.md
 
 ## Değişiklik Kayıtları
 
+- **2026-12-13 (0.7.2):** Adres çubuğu düzeltmesi — tek kelimelik girdiler (`youtube` gibi) artık
+  arama motoruna gidiyor; `localhost:3000` / `host:port` girdileri URL olarak çalışıyor.
 - **2026-12-13 (0.7.1):** Shell arayüzü ve hata sayfası, TAILLESS FOX arşiv sitesiyle aynı tasarım
   token'larına, Inter/JetBrains Mono tipografisine, SCP-style panellere ve tilki amblemine çevrildi;
   açık temada da header/nav sitenin yaptığı gibi koyu kalır.

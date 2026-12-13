@@ -1,6 +1,6 @@
 # Own Browser — Mimari Harita
 
-> **Durum:** Sürüm 0.7.1 — 0.6 hata sayfaları + find/zoom/oturum/ayarlar özellikleri ve TAILLESS FOX arayüz teması dahil (bkz. [Yol Haritası](ROADMAP.md))
+> **Durum:** Sürüm 0.7.2 — 0.6 hata sayfaları + find/zoom/oturum/ayarlar özellikleri ve TAILLESS FOX arayüz teması dahil (bkz. [Yol Haritası](ROADMAP.md))
 > **Son güncelleme:** 13 Aralık 2026
 > **Stack:** Electron 45 + Chromium, Node.js ≥ 22, saf CommonJS JavaScript (build adımı/framework yok)
 
