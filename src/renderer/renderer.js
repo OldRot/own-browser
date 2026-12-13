@@ -5,7 +5,7 @@ const elementIds = [
   'history', 'bookmarks', 'downloads', 'permissions', 'settings', 'panel', 'panel-title', 'panel-list', 'panel-close',
   'clear-history', 'toast', 'minimize', 'maximize', 'close', 'security-mark',
   'findbar', 'find-input', 'find-count', 'find-prev', 'find-next', 'find-close',
-  'newtab-page', 'newtab-form', 'newtab-input', 'tab-context-menu', 'newtab-tiles', 'newtab-add-form', 'newtab-add-name', 'newtab-add-url', 'newtab-add-cancel',
+  'newtab-page', 'newtab-form', 'newtab-input', 'tab-context-menu', 'newtab-tiles', 'newtab-add-form', 'newtab-add-name', 'newtab-add-url', 'newtab-add-cancel', 'newtab-canvas',
   'command-palette', 'command-input', 'command-list'
 ];
 const elements = Object.fromEntries(elementIds.map((id) => [
@@ -15,7 +15,7 @@ const elements = Object.fromEntries(elementIds.map((id) => [
 
 let state = {
   tabs: [], activeId: null, bookmarks: [], history: [], downloads: [], permissions: [],
-  settings: { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false, customShortcuts: [], background: 'castle' }
+  settings: { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false, customShortcuts: [], background: 'castle', animatedBackground: true }
 };
 let panelMode = 'bookmarks';
 let panelTrigger = null;
@@ -47,9 +47,24 @@ const BACKGROUND_IDS = [
   'snow-aurora', 'space', 'sakura', 'volcano', 'minimal-fox'
 ];
 
+let appliedBackgroundId = null;
+let appliedAnimatedPref = null;
+
 function applyBackground() {
   const id = BACKGROUND_IDS.includes(state.settings?.background) ? state.settings.background : 'castle';
-  elements.newtabPage.style.backgroundImage = `url("assets/wallpapers/${id}.jpg")`;
+  const url = `url("assets/wallpapers/${id}.jpg")`;
+  if (elements.newtabPage.style.backgroundImage !== url) {
+    elements.newtabPage.style.backgroundImage = url;
+  }
+  // Animasyon yalnızca tema/tercih değişince (veya durmuşsa) yeniden başlar;
+  // her render'da yeniden başlatmak kare sayacını ve parçacıkları sıfırlar.
+  const wantAnimated = state.settings?.animatedBackground !== false;
+  if (!elements.newtabPage.hidden && (appliedBackgroundId !== id || appliedAnimatedPref !== wantAnimated || (wantAnimated && !ntpAnim))) {
+    appliedBackgroundId = id;
+    appliedAnimatedPref = wantAnimated;
+    startNewTabAnimation(id);
+  }
+  return id;
 }
 
 function applyVerticalTabs() {
@@ -293,10 +308,277 @@ function renderNewTabTiles() {
   elements.newtabTiles.append(addTile);
 }
 
+const NTP_THEME_FX = {
+  castle: { stars: true, fall: { kind: 'ember', count: 22, ox: 0.5, oy: 0.42 }, meteor: true },
+  'forest-fox': { stars: true, fall: { kind: 'firefly', count: 24 }, meteor: true },
+  'moon-sea': { stars: true, beam: { x: 0.802, y: 0.555 }, meteor: true },
+  city: { stars: true, meteor: true, flicker: true },
+  dunes: { fall: { kind: 'dust', count: 36 }, glow: { x: 0.5, y: 0.56, r: 230, color: '255,205,140' } },
+  'snow-aurora': { fall: { kind: 'snow', count: 130 }, aurora: true },
+  space: { stars: true, atom: true, meteor: true },
+  sakura: { fall: { kind: 'petal', count: 60 } },
+  volcano: { fall: { kind: 'ember', count: 48, ox: 0.5, oy: 0.34 }, glow: { x: 0.5, y: 0.36, r: 190, color: '255,140,60' } },
+  'minimal-fox': { stars: true, fall: { kind: 'firefly', count: 10 } }
+};
+let ntpAnim = null;
+
+function stopNewTabAnimation() {
+  if (ntpAnim?.raf) cancelAnimationFrame(ntpAnim.raf);
+  ntpAnim = null;
+}
+
+function startNewTabAnimation(themeId) {
+  stopNewTabAnimation();
+  const canvas = elements.newtabCanvas;
+  if (!canvas) return;
+  canvas.dataset.theme = themeId || 'castle';
+  if (state.settings?.animatedBackground === false) {
+    canvas.hidden = true;
+    canvas.dataset.frames = '0';
+    return;
+  }
+  canvas.hidden = false;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  const parent = elements.newtabPage;
+  const fx = NTP_THEME_FX[themeId] || NTP_THEME_FX.castle;
+  let seed = 987654321;
+  const rnd = () => {
+    seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+    return seed / 0x7fffffff;
+  };
+  const W = () => parent.clientWidth || 1;
+  const H = () => parent.clientHeight || 1;
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    canvas.width = Math.max(2, Math.round(W() * dpr));
+    canvas.height = Math.max(2, Math.round(H() * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  resize();
+  const starArr = fx.stars
+    ? Array.from({ length: 110 }, () => ({ x: rnd(), y: rnd() * 0.62, r: 0.7 + rnd() * 1.3, ph: rnd() * 6.28, sp: 0.6 + rnd() * 1.6 }))
+    : [];
+  const flickers = fx.flicker
+    ? Array.from({ length: 46 }, () => ({ x: rnd(), y: 0.45 + rnd() * 0.5, w: 3 + rnd() * 3, h: 5 + rnd() * 6 }))
+    : [];
+  function spawn(kind, initial) {
+    const w = W(); const h = H();
+    if (kind === 'snow') return { x: rnd() * w, y: initial ? rnd() * h : -12, vy: 26 + rnd() * 42, vx: -6 + rnd() * 12, r: 1 + rnd() * 2.2, ph: rnd() * 6.28, sw: 10 + rnd() * 18 };
+    if (kind === 'petal') return { x: rnd() * w, y: initial ? rnd() * h : -14, vy: 20 + rnd() * 30, vx: 10 + rnd() * 26, size: 4 + rnd() * 5, rot: rnd() * 6.28, vr: (rnd() - 0.5) * 2.4 };
+    if (kind === 'ember') {
+      const ox = (fx.fall?.ox ?? 0.5) * w; const oy = (fx.fall?.oy ?? 0.4) * h;
+      return { x: ox + (rnd() - 0.5) * 60, y: initial ? oy + rnd() * h * 0.18 : oy + rnd() * 10, vy: -(20 + rnd() * 42), vx: (rnd() - 0.5) * 22, age: 0, ttl: 2 + rnd() * 2.5 };
+    }
+    if (kind === 'firefly') return { x: rnd() * w, y: h * (0.35 + rnd() * 0.55), ph: rnd() * 6.28, sp: 0.3 + rnd() * 0.7, r: 1.8 };
+    return { x: rnd() * w, y: rnd() * h, vy: (rnd() - 0.5) * 8, vx: 16 + rnd() * 30, r: 1 + rnd() * 1.6 };
+  }
+  const fallKind = fx.fall?.kind;
+  let particles = [];
+  function initParticles() {
+    particles = fallKind ? Array.from({ length: fx.fall.count || 0 }, () => spawn(fallKind, true)) : [];
+  }
+  initParticles();
+  let meteor = null;
+  let nextMeteorAt = 3 + rnd() * 4;
+  function drawMeteor(t, dt) {
+    if (!meteor && t > nextMeteorAt) {
+      meteor = { x: W() * (0.3 + rnd() * 0.6), y: 30 + rnd() * 120, vx: -(320 + rnd() * 220), vy: 150 + rnd() * 90, life: 1 };
+    }
+    if (!meteor) return;
+    meteor.x += meteor.vx * dt;
+    meteor.y += meteor.vy * dt;
+    meteor.life -= dt * 0.45;
+    if (meteor.life <= 0 || meteor.x < -160 || meteor.y > H()) {
+      meteor = null;
+      nextMeteorAt = t + 4 + rnd() * 6;
+      return;
+    }
+    const tailX = meteor.x - meteor.vx * 0.35;
+    const tailY = meteor.y - meteor.vy * 0.35;
+    const grad = ctx.createLinearGradient(meteor.x, meteor.y, tailX, tailY);
+    grad.addColorStop(0, `rgba(255,255,255,${0.9 * meteor.life})`);
+    grad.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.strokeStyle = grad;
+    ctx.lineWidth = 2.2;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(meteor.x, meteor.y);
+    ctx.lineTo(tailX, tailY);
+    ctx.stroke();
+  }
+  function draw(t, dt) {
+    const w = W(); const h = H();
+    ctx.clearRect(0, 0, w, h);
+    if (fx.aurora) {
+      const bands = [
+        { y: h * 0.2, amp: 26, rgba: '70,230,170', ph: 0 },
+        { y: h * 0.3, amp: 34, rgba: '80,180,240', ph: 2.1 }
+      ];
+      for (const band of bands) {
+        const grad = ctx.createLinearGradient(0, band.y - 30, 0, band.y + 190);
+        grad.addColorStop(0, `rgba(${band.rgba},0.20)`);
+        grad.addColorStop(1, `rgba(${band.rgba},0)`);
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(0, band.y + Math.sin(t * 0.35 + band.ph) * band.amp);
+        for (let x = 0; x <= w; x += 40) {
+          ctx.lineTo(x, band.y + Math.sin(x / 300 + t * 0.5 + band.ph) * band.amp);
+        }
+        ctx.lineTo(w, band.y + 190);
+        ctx.lineTo(0, band.y + 190);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    if (fx.glow) {
+      const gx = fx.glow.x * w; const gy = fx.glow.y * h;
+      const rr = fx.glow.r * Math.min(1, w / 1600) + 30;
+      const alpha = 0.16 + 0.06 * Math.sin(t * 1.4);
+      const grad = ctx.createRadialGradient(gx, gy, 0, gx, gy, rr);
+      grad.addColorStop(0, `rgba(${fx.glow.color},${alpha})`);
+      grad.addColorStop(1, `rgba(${fx.glow.color},0)`);
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(gx, gy, rr, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (fx.beam) {
+      const bx = fx.beam.x * w; const by = fx.beam.y * h;
+      ctx.save();
+      ctx.translate(bx, by);
+      ctx.rotate(Math.sin(t * 0.45) * 0.55);
+      const len = Math.min(w * 0.42, 640);
+      const grad = ctx.createLinearGradient(0, 0, len, 0);
+      grad.addColorStop(0, 'rgba(255,224,150,0.20)');
+      grad.addColorStop(1, 'rgba(255,224,150,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(len, -30);
+      ctx.lineTo(len, 30);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    if (fx.atom) {
+      const cx = w * 0.16; const cy = h * 0.30;
+      const R = Math.min(w, h) * 0.17;
+      for (let k = 0; k < 3; k++) {
+        const rot = k * Math.PI / 3 + t * 0.05;
+        ctx.strokeStyle = 'rgba(150,200,255,0.35)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, R, R * 0.38, rot, 0, Math.PI * 2);
+        ctx.stroke();
+        const th = t * 1.6 + k * 2.1;
+        const lx = Math.cos(th) * R;
+        const ly = Math.sin(th) * R * 0.38;
+        const ex = cx + lx * Math.cos(rot) - ly * Math.sin(rot);
+        const ey = cy + lx * Math.sin(rot) + ly * Math.cos(rot);
+        ctx.fillStyle = 'rgba(190,220,255,0.95)';
+        ctx.beginPath();
+        ctx.arc(ex, ey, 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(210,230,255,0.95)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const s of starArr) {
+      const a = 0.25 + 0.6 * Math.abs(Math.sin(t * s.sp + s.ph));
+      ctx.fillStyle = `rgba(255,252,240,${a})`;
+      ctx.beginPath();
+      ctx.arc(s.x * w, s.y * h, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (const f of flickers) {
+      ctx.fillStyle = Math.random() < 0.5 ? 'rgba(255,196,110,0.85)' : 'rgba(255,196,110,0.15)';
+      ctx.fillRect(f.x * w, f.y * h, f.w, f.h);
+    }
+    if (fallKind) {
+      for (let i = 0; i < particles.length; i++) {
+        const p = particles[i];
+        if (fallKind === 'snow') {
+          p.y += p.vy * dt;
+          p.x += (p.vx + Math.sin(t * 1.3 + p.ph) * p.sw) * dt;
+          if (p.y > h + 12) particles[i] = spawn('snow', false);
+          ctx.fillStyle = 'rgba(255,255,255,0.85)';
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        } else if (fallKind === 'petal') {
+          p.y += p.vy * dt;
+          p.x += p.vx * dt;
+          p.rot += p.vr * dt;
+          if (p.y > h + 16 || p.x > w + 16) particles[i] = spawn('petal', false);
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = 'rgba(250,196,208,0.85)';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, p.size, p.size * 0.62, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        } else if (fallKind === 'ember') {
+          p.age += dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          if (p.age > p.ttl || p.y < -12) particles[i] = spawn('ember', false);
+          const a = Math.max(0, 1 - p.age / p.ttl);
+          ctx.fillStyle = `rgba(255,${140 + Math.floor(60 * a)},70,${0.35 + 0.6 * a})`;
+          ctx.beginPath(); ctx.arc(p.x, p.y, 2.2, 0, Math.PI * 2); ctx.fill();
+        } else if (fallKind === 'firefly') {
+          const fx2 = p.x + Math.sin(t * p.sp + p.ph) * 26;
+          const fy2 = p.y + Math.cos(t * p.sp * 0.8 + p.ph) * 18;
+          const a = 0.25 + 0.65 * Math.abs(Math.sin(t * p.sp * 1.7 + p.ph));
+          ctx.fillStyle = `rgba(190,240,150,${a})`;
+          ctx.shadowColor = 'rgba(170,240,140,0.8)';
+          ctx.shadowBlur = 8;
+          ctx.beginPath(); ctx.arc(fx2, fy2, p.r, 0, Math.PI * 2); ctx.fill();
+          ctx.shadowBlur = 0;
+        } else {
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          if (p.x > w + 12) particles[i] = spawn('dust', false);
+          if (p.x < -12) p.x = w + 10;
+          ctx.fillStyle = 'rgba(255,220,170,0.5)';
+          ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    }
+    if (fx.meteor) drawMeteor(t, dt);
+  }
+  const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
+  let frames = 0;
+  let last = performance.now();
+  canvas.dataset.frames = '0';
+  if (reduced) {
+    draw(0, 0);
+    return;
+  }
+  function loop(now) {
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    draw(now / 1000, dt);
+    frames += 1;
+    if (frames % 30 === 0) canvas.dataset.frames = String(frames);
+    ntpAnim.raf = requestAnimationFrame(loop);
+  }
+  ntpAnim = {
+    raf: requestAnimationFrame(loop),
+    resize() {
+      resize();
+      initParticles();
+    }
+  };
+}
+window.addEventListener('resize', () => ntpAnim?.resize?.());
+
 function updateNewTabPage() {
   const tab = activeTab();
   const isBlank = Boolean(tab && tab.url === 'about:blank');
   elements.newtabPage.hidden = !isBlank;
+  if (!isBlank) stopNewTabAnimation();
   if (isBlank) applyBackground();
   if (isBlank && !lastNewTabBlank) {
     renderNewTabTiles();
@@ -615,7 +897,10 @@ function renderSettings() {
       ['castle', 'Gece Kalesi'], ['forest-fox', 'Tilki Ormanı'], ['moon-sea', 'Ay Denizi'],
       ['city', 'Gece Şehri'], ['dunes', 'Çöl Akşamı'], ['snow-aurora', 'Karlı Aurora'],
       ['space', 'Uzay'], ['sakura', 'Sakura'], ['volcano', 'Volkan'], ['minimal-fox', 'Minimal Tilki']
-    ], BACKGROUND_IDS.includes(state.settings.background) ? state.settings.background : 'castle', (value) => ({ background: value }))
+    ], BACKGROUND_IDS.includes(state.settings.background) ? state.settings.background : 'castle', (value) => ({ background: value })),
+    makeSelect('setting-animated-background', 'Hareketli arka plan', [
+      ['on', 'Açık'], ['off', 'Kapalı']
+    ], state.settings.animatedBackground === false ? 'off' : 'on', (value) => ({ animatedBackground: value === 'on' }))
   );
 
   const importRow = document.createElement('div');
@@ -1366,7 +1651,7 @@ window.browserAPI.onPermissions((items) => {
 
 window.browserAPI.ready().then((initialState) => {
   state = { ...state, ...initialState };
-  if (!state.settings) state.settings = { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false, customShortcuts: [], background: 'castle' };
+  if (!state.settings) state.settings = { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false, customShortcuts: [], background: 'castle', animatedBackground: true };
   applyTheme();
   applyVerticalTabs();
   applyBackground();

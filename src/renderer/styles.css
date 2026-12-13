@@ -184,7 +184,9 @@ body.vertical-tabs .toolbar { margin-top: 42px; }
 .tab-muted { font-size: 10px; flex: 0 0 auto; }
 .newtab-page { position: fixed; z-index: 15; top: var(--header-height); right: 0; bottom: 0; left: 0; overflow: auto; background: var(--ink) url('assets/wallpapers/castle.jpg') center / cover no-repeat; }
 .newtab-page[hidden] { display: none; }
-.newtab-inner { width: min(680px, calc(100vw - 48px)); margin: 0 auto; padding: 9vh 0 48px; text-align: center; }
+.newtab-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+.newtab-canvas[hidden] { display: none; }
+.newtab-inner { position: relative; z-index: 1; width: min(680px, calc(100vw - 48px)); margin: 0 auto; padding: 9vh 0 48px; text-align: center; }
 .newtab-logo { width: 84px; height: 84px; object-fit: contain; filter: drop-shadow(0 6px 18px rgba(0,0,0,.6)); }
 .newtab-search { display: flex; align-items: center; gap: 10px; margin-top: 22px; padding: 0 18px; height: 54px; border-radius: 999px; background: #ffffff; box-shadow: 0 10px 32px rgba(0,0,0,.45); }
 .newtab-search-icon { font-size: 17px; flex: 0 0 auto; }

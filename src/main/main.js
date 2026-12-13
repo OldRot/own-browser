@@ -689,6 +689,10 @@ ipcMain.handle('browser:action', async (event, action, payload = {}) => {
         if (!isValidBackground(payload.background)) throw new Error('Geçersiz arka plan');
         patch.background = payload.background;
       }
+      if (payload.animatedBackground !== undefined) {
+        if (typeof payload.animatedBackground !== 'boolean') throw new Error('Geçersiz animasyon ayarı');
+        patch.animatedBackground = payload.animatedBackground;
+      }
       const result = await settings.update(patch);
       mainWindow?.webContents.send('browser:event', { type: 'settings:updated', settings: result });
       return result;

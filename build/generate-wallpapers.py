@@ -106,11 +106,49 @@ def sitting_fox(d, cx, base_y, s, color):
     ]), fill=color)
 
 
+def add_grain_vignette(img, seed=99, grain_alpha=13, vig=0.36):
+    rng = random.Random(seed)
+    grain = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(grain)
+    for _ in range(5200):
+        x, y = rng.uniform(0, W), rng.uniform(0, H)
+        a = int(rng.uniform(4, grain_alpha))
+        shade = rng.choice([(255, 255, 255), (0, 0, 0)])
+        gd.point((x, y), fill=shade + (a,))
+    img = Image.alpha_composite(img, grain)
+    mask = Image.new("L", (W, H), 0)
+    md = ImageDraw.Draw(mask)
+    md.ellipse((-W * 0.25, -H * 0.35, W * 1.25, H * 1.35), fill=255)
+    mask = mask.filter(ImageFilter.GaussianBlur(180))
+    black = Image.new("RGBA", (W, H), (0, 0, 0, 255))
+    inv = mask.point(lambda v: int((255 - v) * vig))
+    black.putalpha(inv)
+    return Image.alpha_composite(img, black)
+
+
+def cloud(img, x, y, w, color=(200, 205, 225, 26)):
+    layer = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(layer)
+    for (dx, dy, r) in [(0, 0, 0.32), (-0.28, 0.06, 0.24), (0.3, 0.05, 0.26), (0.08, -0.1, 0.28)]:
+        d.ellipse((x + dx * w - r * w, y + dy * w * 0.4 - r * w * 0.36, x + dx * w + r * w, y + dy * w * 0.4 + r * w * 0.36), fill=color)
+    return Image.alpha_composite(img, layer.filter(ImageFilter.GaussianBlur(10)))
+
+
+def birds(d, spots, color=(12, 12, 18, 255), s=14):
+    for (x, y) in spots:
+        d.arc((x - s, y - s * 0.55, x, y + s * 0.45), start=200, end=330, fill=color, width=3)
+        d.arc((x, y - s * 0.55, x + s, y + s * 0.45), start=210, end=340, fill=color, width=3)
+
+
 def scene_castle():
     rng = random.Random(11)
     img = gradient([(0, (7, 11, 26)), (0.45, (24, 22, 46)), (0.68, (66, 40, 52)), (0.84, (126, 76, 52)), (1, (28, 22, 28))])
     img = stars(img, 320, int(H * 0.62), 7)
     img = moon(img, 1350, 170, 54)
+    img = cloud(img, 340, 150, 520)
+    img = cloud(img, 1080, 230, 640, (190, 195, 220, 20))
+    _d = ImageDraw.Draw(img, "RGBA")
+    birds(_d, [(1240, 290), (1295, 262), (1350, 292), (1185, 318)], s=13)
     img = ridge(img, [(0, 700), (220, 640), (420, 690), (640, 620), (860, 680), (1080, 630), (1300, 690), (1520, 650), (1600, 675)], (17, 19, 32, 255))
     img = ridge(img, [(0, 860), (300, 780), (560, 720), (760, 665), (900, 640), (1180, 640), (1360, 690), (1600, 790)], (13, 11, 15, 255))
     d = ImageDraw.Draw(img, "RGBA")
@@ -128,6 +166,9 @@ def scene_castle():
             x += 26
 
     tower(688, 448, 762); tower(864, 428, 944); tower(778, 366, 840)
+    # Merkez kulede sancak direği + turuncu sancak
+    d.line((809, 366, 809, 316), fill=(90, 80, 70, 255), width=4)
+    d.polygon([(809, 316), (809, 338), (846, 327)], fill=(255, 170, 70, 255))
     d.rectangle((754, 520, 872, 645), fill=wall, outline=edge)
     d.polygon([(688, 560), (754, 520), (754, 645), (688, 645)], fill=wall)
     d.polygon([(872, 520), (944, 560), (944, 645), (872, 645)], fill=wall)
@@ -149,6 +190,10 @@ def scene_forest():
     far_c = (20, 34, 44, 255)
     for x in range(-20, W, 46):
         pine(d, x + (18 if x % 92 == 0 else 0), 640, 150 + (x % 70), far_c)
+    # Sis bantları (ağaç katmanlarının arasında)
+    for (mx, my, mw) in [(320, 600, 700), (1050, 630, 800), (700, 560, 600)]:
+        img = cloud(img, mx, my, mw, (190, 210, 220, 30))
+    d = ImageDraw.Draw(img, "RGBA")
     img = ridge(img, [(0, 720), (400, 660), (800, 700), (1200, 665), (1600, 720)], (12, 22, 28, 255))
     d = ImageDraw.Draw(img, "RGBA")
     for x in range(10, W, 92):
@@ -157,6 +202,12 @@ def scene_forest():
     d = ImageDraw.Draw(img, "RGBA")
     # Ortada oturan tilki (ayın önünde silüet)
     sitting_fox(d, 800, 786, 1.55, (4, 6, 8, 255))
+    # Ön planda çimen kümeleri
+    rng_g = random.Random(23)
+    for _ in range(90):
+        gx, gy = rng_g.uniform(0, W), rng_g.uniform(790, 885)
+        for dx in (-6, 0, 6):
+            d.line((gx + dx, gy, gx + dx * 1.6, gy - rng_g.uniform(10, 22)), fill=(4, 7, 9, 255), width=3)
     # Öndeki ağaçlar yandan çerçeveler
     pine(d, 90, 900, 380, (4, 7, 9, 255))
     pine(d, 1510, 900, 420, (4, 7, 9, 255))
@@ -170,6 +221,10 @@ def scene_moon_sea():
     img = gradient([(0, (5, 9, 24)), (0.5, (18, 28, 52)), (0.62, (40, 48, 66)), (0.63, (16, 24, 38)), (1, (8, 12, 22))])
     img = stars(img, 300, int(H * 0.55), 31)
     img = moon(img, 800, 210, 92)
+    img = cloud(img, 420, 140, 560, (190, 200, 230, 20))
+    img = cloud(img, 1200, 300, 480, (190, 200, 230, 16))
+    _d = ImageDraw.Draw(img, "RGBA")
+    birds(_d, [(520, 330), (565, 310), (610, 335)], color=(230, 235, 245, 200), s=12)
     d = ImageDraw.Draw(img, "RGBA")
     # Ay yansıması sütunu
     for i in range(140):
@@ -190,6 +245,9 @@ def scene_moon_sea():
     d.rectangle((1274, 486, 1294, 504), fill=(20, 22, 34, 255))
     d.polygon([(1330, 488), (1470, 510), (1300, 512)], fill=(255, 220, 140, 22))
     d.ellipse((1276, 488, 1292, 504), fill=(255, 214, 120, 255))
+    # Ön planda kayalar
+    d.polygon([(0, 900), (0, 820), (120, 790), (210, 840), (260, 900)], fill=(8, 10, 16, 255))
+    d.polygon([(1600, 900), (1600, 830), (1500, 800), (1420, 850), (1380, 900)], fill=(8, 10, 16, 255))
     # Yelkenli silüeti
     hull = [(1050, 640), (1180, 640), (1150, 668), (1080, 668)]
     d.polygon(hull, fill=(8, 10, 18, 255))
@@ -234,6 +292,13 @@ def scene_city():
             d.line((x + bw / 2, top, x + bw / 2, top - 34), fill=(6, 6, 11, 255), width=3)
             d.ellipse((x + bw / 2 - 4, top - 40, x + bw / 2 + 4, top - 32), fill=(255, 90, 80, 255))
         x += bw + rng2.uniform(10, 34)
+    # Sokak ışığı kırmızı/beyaz izleri (alt kenar)
+    for _ in range(26):
+        sx = rng2.uniform(0, W)
+        sy = rng2.uniform(858, 888)
+        col = (255, 210, 150, int(rng2.uniform(60, 150))) if rng2.random() < 0.5 else (255, 120, 110, int(rng2.uniform(40, 110)))
+        d.line((sx, sy, sx + rng2.uniform(40, 130), sy), fill=col, width=3)
+    img = cloud(img, 500, 170, 620, (190, 195, 225, 18))
     return img
 
 
@@ -264,6 +329,14 @@ def scene_dunes():
     cactus(280, 790, 190, (20, 16, 14, 255))
     cactus(1330, 830, 230, (16, 12, 12, 255))
     cactus(1460, 800, 130, (16, 12, 12, 255))
+    # Kum dalgalanmaları (her katman üzerinde ince kıvrımlar)
+    rng_r = random.Random(59)
+    for (base_y, alpha) in [(660, 60), (760, 80), (845, 100)]:
+        for _ in range(16):
+            sx = rng_r.uniform(0, W - 180)
+            sy = base_y + rng_r.uniform(-16, 22)
+            pts = [(sx + i * 18, sy + math.sin(i * 0.9) * 4) for i in range(11)]
+            d.line(pts, fill=(255, 220, 180, alpha), width=2)
     # Deve izleri / yansımalar
     rng = random.Random(57)
     for _ in range(40):
@@ -298,6 +371,15 @@ def scene_snow():
     d.rectangle((1080, 742, 1210, 812), fill=(18, 14, 12, 255))
     d.polygon([(1064, 744), (1145, 696), (1226, 744)], fill=(10, 8, 8, 255))
     d.polygon([(1064, 744), (1145, 696), (1226, 744), (1145, 712)], fill=(230, 238, 248, 255))
+    # Kulübeye giden ayak izleri
+    for i in range(7):
+        fx = 1020 - i * 34
+        fy = 812 + (i % 2) * 14
+        d.ellipse((fx - 7, fy - 4, fx + 7, fy + 4), fill=(200, 218, 240, 130))
+    # Çit (sol ön plan)
+    for fx in (150, 230, 310, 390):
+        d.rectangle((fx, 782, fx + 10, 826), fill=(16, 12, 10, 255))
+    d.line((140, 794, 420, 794), fill=(16, 12, 10, 255), width=6)
     d.rectangle((1128, 758, 1162, 786), fill=(255, 190, 96, 255))
     d.rectangle((1180, 706, 1194, 736), fill=(12, 10, 10, 255))
     for i, r in enumerate((10, 16, 24)):
@@ -314,6 +396,12 @@ def scene_snow():
 def scene_space():
     img = gradient([(0, (4, 5, 16)), (0.6, (8, 10, 28)), (1, (14, 12, 30))])
     img = stars(img, 420, H, 71)
+    # Nebula bulutları (bulanık renk lekeleri)
+    neb = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    nd = ImageDraw.Draw(neb)
+    for (nx, ny, nr, col) in [(350, 250, 260, (110, 70, 180, 52)), (1250, 620, 320, (40, 110, 160, 44)), (900, 150, 200, (180, 80, 140, 36))]:
+        nd.ellipse((nx - nr, ny - nr * 0.55, nx + nr, ny + nr * 0.55), fill=col)
+    img = Image.alpha_composite(img, neb.filter(ImageFilter.GaussianBlur(46)))
     d = ImageDraw.Draw(img, "RGBA")
     # Büyük gezegen + halka (ortada)
     cx, cy, r = 800, 430, 190
@@ -389,7 +477,17 @@ def scene_sakura():
         x, y = rng.uniform(0, W), rng.uniform(0, H * 0.85)
         r = rng.uniform(2, 5)
         d.ellipse((x - r, y - r * 0.7, x + r, y + r * 0.7), fill=(250, 196, 208, int(rng.uniform(90, 210))))
+    # Torii'ye asılı fenerler
+    for fx in (1240, 1290, 1340):
+        d.rectangle((fx, 600, fx + 22, 624), fill=(255, 190, 110, 255))
+        d.line((fx + 11, 584, fx + 11, 600), fill=(20, 14, 18, 255), width=3)
     img = ridge(img, [(0, 830), (800, 790), (1600, 830)], (26, 18, 26, 255))
+    d = ImageDraw.Draw(img, "RGBA")
+    # Yerdeki yapraklar
+    rng_g2 = random.Random(91)
+    for _ in range(120):
+        gx, gy = rng_g2.uniform(0, W), rng_g2.uniform(800, 890)
+        d.ellipse((gx - 5, gy - 3, gx + 5, gy + 3), fill=(246, 190, 200, int(rng_g2.uniform(60, 150))))
     return img
 
 
@@ -416,6 +514,12 @@ def scene_volcano():
         ld.line(pts, fill=(255, 120, 40, 230), width=9, joint="curve")
         ld.line(pts, fill=(255, 190, 90, 255), width=4, joint="curve")
     ld.ellipse((758, 306, 842, 336), fill=(255, 150, 60, 255))
+    # Lav çatlakları (koninin yanlarında ince damarlar)
+    for pts in [[(730, 420), (700, 500), (660, 590), (620, 690)],
+                [(880, 430), (920, 520), (970, 620), (1020, 720)],
+                [(770, 380), (760, 470), (735, 560)]]:
+        ld.line(pts, fill=(255, 130, 50, 200), width=4, joint="curve")
+        ld.line(pts, fill=(255, 195, 100, 220), width=2, joint="curve")
     img = Image.alpha_composite(img, lav.filter(ImageFilter.GaussianBlur(2)))
     d = ImageDraw.Draw(img, "RGBA")
     # Kül bulutu
@@ -455,6 +559,11 @@ def scene_minimal():
     # İnce hilal
     d.ellipse((1260 - 34, 150 - 34, 1260 + 34, 150 + 34), fill=(228, 228, 230, 255))
     d.ellipse((1240 - 30, 138 - 30, 1240 + 30, 138 + 30), fill=(10, 10, 12, 255))
+    # Zemin dokusu noktaları
+    rng_m = random.Random(107)
+    for _ in range(260):
+        gx, gy = rng_m.uniform(0, W), rng_m.uniform(768, 888)
+        d.point((gx, gy), fill=(200, 200, 205, int(rng_m.uniform(20, 70))))
     return img
 
 
@@ -474,7 +583,7 @@ SCENES = [
 
 def main():
     for name, fn in SCENES:
-        img = fn()
+        img = add_grain_vignette(fn(), seed=hash(name) % 997, grain_alpha=8 if name == "minimal-fox" else 13)
         out = OUT_DIR / f"{name}.jpg"
         img.convert("RGB").save(out, quality=82, optimize=True, progressive=True)
         print(f"{name}: {out.stat().st_size} bayt")

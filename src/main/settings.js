@@ -26,7 +26,8 @@ const DEFAULT_SETTINGS = {
   tabSleepMinutes: 0,
   verticalTabs: false,
   customShortcuts: [],
-  background: 'castle'
+  background: 'castle',
+  animatedBackground: true
 };
 
 const BACKGROUND_IDS = [
@@ -89,7 +90,8 @@ function normalizeSettings(data) {
     tabSleepMinutes: isValidTabSleepMinutes(data.tabSleepMinutes) ? data.tabSleepMinutes : DEFAULT_SETTINGS.tabSleepMinutes,
     verticalTabs: data.verticalTabs === true,
     customShortcuts: normalizeCustomShortcuts(data.customShortcuts),
-    background: isValidBackground(data.background) ? data.background : DEFAULT_SETTINGS.background
+    background: isValidBackground(data.background) ? data.background : DEFAULT_SETTINGS.background,
+    animatedBackground: data.animatedBackground !== false
   };
 }
 
@@ -136,7 +138,8 @@ class SettingsStore {
         ...(isValidTabSleepMinutes(patch.tabSleepMinutes) ? { tabSleepMinutes: patch.tabSleepMinutes } : {}),
         ...(typeof patch.verticalTabs === 'boolean' ? { verticalTabs: patch.verticalTabs } : {}),
         ...(Array.isArray(patch.customShortcuts) ? { customShortcuts: patch.customShortcuts } : {}),
-        ...(isValidBackground(patch.background) ? { background: patch.background } : {})
+        ...(isValidBackground(patch.background) ? { background: patch.background } : {}),
+        ...(typeof patch.animatedBackground === 'boolean' ? { animatedBackground: patch.animatedBackground } : {})
       });
       await this.store.write(next);
       this.cache = next;
