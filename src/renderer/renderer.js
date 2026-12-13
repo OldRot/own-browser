@@ -14,7 +14,7 @@ const elements = Object.fromEntries(elementIds.map((id) => [
 
 let state = {
   tabs: [], activeId: null, bookmarks: [], history: [], downloads: [], permissions: [],
-  settings: { searchEngine: 'google', theme: 'dark', homepage: 'google' }
+  settings: { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0 }
 };
 let panelMode = 'bookmarks';
 let panelTrigger = null;
@@ -56,7 +56,7 @@ function renderTabs() {
   elements.tabs.replaceChildren();
   for (const tab of state.tabs) {
     const item = document.createElement('div');
-    item.className = `tab${tab.id === state.activeId ? ' active' : ''}${tab.pinned ? ' pinned' : ''}`;
+    item.className = `tab${tab.id === state.activeId ? ' active' : ''}${tab.pinned ? ' pinned' : ''}${tab.discarded ? ' discarded' : ''}`;
     item.title = tab.title;
     item.dataset.tabId = tab.id;
     item.setAttribute('role', 'tab');
@@ -71,7 +71,8 @@ function renderTabs() {
 
     const title = document.createElement('span');
     title.className = 'tab-title';
-    title.textContent = tab.recovering ? 'Yeniden yükleniyor…' : (tab.loading ? 'Yükleniyor…' : tab.title);
+    const rawTitle = tab.recovering ? 'Yeniden yükleniyor…' : (tab.loading ? 'Yükleniyor…' : tab.title);
+    title.textContent = tab.discarded ? `💤 ${rawTitle}` : rawTitle;
 
     const close = document.createElement('button');
     close.className = 'tab-close';
@@ -461,7 +462,16 @@ function renderSettings() {
     ], state.settings.theme, (value) => ({ theme: value })),
     makeSelect('setting-homepage', 'Ana sayfa', [
       ['google', 'Google'], ['duckduckgo', 'DuckDuckGo'], ['github', 'GitHub'], ['blank', 'Boş sayfa']
-    ], state.settings.homepage || 'google', (value) => ({ homepage: value }))
+    ], state.settings.homepage || 'google', (value) => ({ homepage: value })),
+    makeSelect('setting-tracker-blocking', 'İzleyici engelleme', [
+      ['on', 'Açık'], ['off', 'Kapalı']
+    ], state.settings.trackerBlocking === false ? 'off' : 'on', (value) => ({ trackerBlocking: value === 'on' })),
+    makeSelect('setting-https-only', 'HTTPS-only modu', [
+      ['off', 'Kapalı'], ['on', 'Açık']
+    ], state.settings.httpsOnly === true ? 'on' : 'off', (value) => ({ httpsOnly: value === 'on' })),
+    makeSelect('setting-tab-sleep', 'Pasif sekmeleri uyut', [
+      ['0', 'Kapalı'], ['5', '5 dakika'], ['15', '15 dakika'], ['30', '30 dakika']
+    ], String(state.settings.tabSleepMinutes || 0), (value) => ({ tabSleepMinutes: Number(value) }))
   );
 
   const clearRow = document.createElement('div');
@@ -696,6 +706,7 @@ elements.tabContextMenu.addEventListener('click', async (event) => {
   if (menuAction === 'pin') await action('toggle-pin-tab', { id });
   else if (menuAction === 'duplicate') await action('duplicate-tab', { id });
   else if (menuAction === 'mute') await action('set-tab-muted', { id });
+  else if (menuAction === 'sleep') await action('sleep-tab', { id });
   else if (menuAction === 'close-others') await action('close-other-tabs', { id });
   else if (menuAction === 'close-right') await action('close-tabs-to-right', { id });
   else if (menuAction === 'close') await action('close-tab', { id });
@@ -875,7 +886,7 @@ window.browserAPI.onPermissions((items) => {
 
 window.browserAPI.ready().then((initialState) => {
   state = { ...state, ...initialState };
-  if (!state.settings) state.settings = { searchEngine: 'google', theme: 'dark', homepage: 'google' };
+  if (!state.settings) state.settings = { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0 };
   applyTheme();
   const panelState = readPanelState();
   if (panelState) {

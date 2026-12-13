@@ -17,6 +17,10 @@ class TabManager {
     this.activeId = null;
     this.closedTabs = [];
     this.panelOpen = false;
+    if (typeof handlers.getTabSleepMinutes === 'function') {
+      this.sleepTimer = setInterval(() => this.checkSleepingTabs(), 30000);
+      this.sleepTimer.unref?.();
+    }
   }
 
   searchTemplate() {
@@ -69,7 +73,10 @@ class TabManager {
       canGoBack: false,
       canGoForward: false,
       pinned: pinned === true,
-      muted: false
+      muted: false,
+      discarded: false,
+      discarding: false,
+      lastActiveAt: Date.now()
     };
     this.tabs.set(id, tab);
     this.window.contentView.addChildView(view);
@@ -105,6 +112,13 @@ class TabManager {
     });
     wc.on('did-navigate', (_event, url) => {
       if (!isCurrentView()) return;
+      if (tab.discarding && url === 'about:blank') {
+        // Uyutma navigasyonu: tab.url kayıtlı hedefi korur, geçmişe yazılmaz.
+        tab.discarding = false;
+        tab.loading = false;
+        send('tab:updated', this.publicTab(tab));
+        return;
+      }
       if (url.startsWith('own-error://')) {
         tab.loading = false;
         tab.errorUrl = tab.errorTarget || url;
@@ -124,6 +138,7 @@ class TabManager {
       tab.loading = false;
       tab.crashed = false;
       tab.recovering = false;
+      tab.lastActiveAt = Date.now();
       this.handlers.onNavigate?.(url, tab.title);
       send('tab:updated', this.publicTab(tab));
       this.persistSession();
@@ -337,6 +352,12 @@ class TabManager {
   activate(id) {
     const tab = this.tabs.get(id);
     if (!tab) return null;
+    tab.lastActiveAt = Date.now();
+    if (tab.discarded) {
+      tab.discarded = false;
+      tab.discarding = false;
+      this.loadIntoTab(tab, tab.errorTarget || tab.url || 'about:blank');
+    }
     for (const item of this.tabs.values()) item.view.setVisible(item.id === id);
     this.activeId = id;
     this.layout();
@@ -423,6 +444,39 @@ class TabManager {
     tab.muted = next;
     this.emitState();
     return this.publicTab(tab);
+  }
+
+  // Pasif sekmeyi bellekten düşürür: sayfa boş sayfayla değiştirilir,
+  // tab.url kayıtlı hedef olarak kalır; etkinleştirince yeniden yüklenir.
+  sleepTab(id) {
+    const tab = this.get(id);
+    if (!tab || tab.id === this.activeId || tab.pinned || tab.discarded) return null;
+    const wc = tab.view?.webContents;
+    tab.discarding = true;
+    tab.discarded = true;
+    tab.loading = false;
+    if (wc && !wc.isDestroyed()) {
+      try {
+        const result = wc.loadURL('about:blank');
+        if (result?.catch) result.catch(() => {});
+      } catch {
+        // Yok edilmiş renderer'da uyutma yine de işaretlenir; uyanışta view yenilenir.
+      }
+    }
+    this.emitState();
+    return this.publicTab(tab);
+  }
+
+  checkSleepingTabs(now = Date.now()) {
+    const minutes = Number(this.handlers.getTabSleepMinutes?.()) || 0;
+    if (!minutes) return 0;
+    const threshold = minutes * 60000;
+    let slept = 0;
+    for (const tab of this.tabs.values()) {
+      if (tab.id === this.activeId || tab.pinned || tab.discarded || tab.loading) continue;
+      if (now - (tab.lastActiveAt || now) >= threshold && this.sleepTab(tab.id)) slept += 1;
+    }
+    return slept;
   }
 
   findInPage(id, text, options = {}) {
@@ -561,7 +615,8 @@ class TabManager {
       canGoBack: tab.canGoBack,
       canGoForward: tab.canGoForward,
       pinned: tab.pinned === true,
-      muted: tab.muted === true
+      muted: tab.muted === true,
+      discarded: tab.discarded === true
     };
   }
 

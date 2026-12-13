@@ -14,7 +14,16 @@ const HOMEPAGES = {
   github: 'https://github.com',
   blank: 'about:blank'
 };
-const DEFAULT_SETTINGS = { version: 1, searchEngine: 'google', theme: 'dark', homepage: 'google' };
+const TAB_SLEEP_MINUTES = [0, 5, 15, 30];
+const DEFAULT_SETTINGS = {
+  version: 1,
+  searchEngine: 'google',
+  theme: 'dark',
+  homepage: 'google',
+  trackerBlocking: true,
+  httpsOnly: false,
+  tabSleepMinutes: 0
+};
 
 function isValidSearchEngine(value) {
   return typeof value === 'string' && Object.hasOwn(SEARCH_ENGINES, value);
@@ -36,13 +45,20 @@ function getSearchTemplate(engine) {
   return SEARCH_ENGINES[isValidSearchEngine(engine) ? engine : DEFAULT_SETTINGS.searchEngine];
 }
 
+function isValidTabSleepMinutes(value) {
+  return TAB_SLEEP_MINUTES.includes(value);
+}
+
 function normalizeSettings(data) {
   if (!data || typeof data !== 'object') return { ...DEFAULT_SETTINGS };
   return {
     version: 1,
     searchEngine: isValidSearchEngine(data.searchEngine) ? data.searchEngine : DEFAULT_SETTINGS.searchEngine,
     theme: isValidTheme(data.theme) ? data.theme : DEFAULT_SETTINGS.theme,
-    homepage: isValidHomepage(data.homepage) ? data.homepage : DEFAULT_SETTINGS.homepage
+    homepage: isValidHomepage(data.homepage) ? data.homepage : DEFAULT_SETTINGS.homepage,
+    trackerBlocking: data.trackerBlocking !== false,
+    httpsOnly: data.httpsOnly === true,
+    tabSleepMinutes: isValidTabSleepMinutes(data.tabSleepMinutes) ? data.tabSleepMinutes : DEFAULT_SETTINGS.tabSleepMinutes
   };
 }
 
@@ -83,7 +99,10 @@ class SettingsStore {
         ...current,
         ...(isValidSearchEngine(patch.searchEngine) ? { searchEngine: patch.searchEngine } : {}),
         ...(isValidTheme(patch.theme) ? { theme: patch.theme } : {}),
-        ...(isValidHomepage(patch.homepage) ? { homepage: patch.homepage } : {})
+        ...(isValidHomepage(patch.homepage) ? { homepage: patch.homepage } : {}),
+        ...(typeof patch.trackerBlocking === 'boolean' ? { trackerBlocking: patch.trackerBlocking } : {}),
+        ...(typeof patch.httpsOnly === 'boolean' ? { httpsOnly: patch.httpsOnly } : {}),
+        ...(isValidTabSleepMinutes(patch.tabSleepMinutes) ? { tabSleepMinutes: patch.tabSleepMinutes } : {})
       });
       await this.store.write(next);
       this.cache = next;
@@ -98,11 +117,13 @@ module.exports = {
   DEFAULT_SETTINGS,
   HOMEPAGES,
   SEARCH_ENGINES,
+  TAB_SLEEP_MINUTES,
   SettingsStore,
   getHomeUrl,
   getSearchTemplate,
   isValidHomepage,
   isValidSearchEngine,
+  isValidTabSleepMinutes,
   isValidTheme,
   normalizeSettings
 };

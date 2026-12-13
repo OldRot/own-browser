@@ -1,6 +1,6 @@
 # Own Browser — Yol Haritası
 
-> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.9.0
+> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.10.0
 > Mimari detaylar: [ARCHITECTURE.md](ARCHITECTURE.md) · Sürüm planları: [`plan/`](../plan)
 
 ## İlkeler
@@ -85,6 +85,7 @@ yeniden denenebilir bir hata deneyimi. Plan: `plan/feature-browser-errors-0.6.md
 
 ## Değişiklik Kayıtları
 
+- **2026-12-13 (0.10.0):** Gizlilik paketi — yerleşik izleyici alan adı engelleme (varsayılan açık), HTTPS-only modu (yerel/ağ adresleri hariç), pasif sekme uyutma (5/15/30 dk ayarlanabilir; sabit ve aktif sekmeler hariç).
 - **2026-12-13 (0.9.0):** Özellik paketi — yeni sekme sayfası (hızlı bağlantılar + arama), sekme sağ-tık menüsü (sabitle/çoğalt/sessize al/diğerlerini ve sağdakileri kapat), ana sayfa düğmesi ve ayarı, ekran görüntüsü alma, ayarlar içinden iki aşamalı tarama verisi temizleme.
 - **2026-12-13 (0.8.7):** Yan panel düzeltmesi — panel açıkken sekme görünümleri panel genişliği kadar daraltılıyor; panel artık sekme içeriğinin altında kalmıyor (görünür ve tıklanabilir).
 - **2026-12-13 (0.8.6):** Pencere ikonu proje logosuna ayarlandı — geliştirme çalışmalarında da görev çubuğu Electron atomu yerine logo gösteriyor.

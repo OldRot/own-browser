@@ -9,11 +9,12 @@ const { SettingsStore, getHomeUrl, getSearchTemplate, normalizeSettings } = requ
 const { normalizeInput } = require('../src/main/url-utils');
 
 test('normalizeSettings falls back to defaults for invalid values', () => {
-  assert.deepEqual(normalizeSettings({ searchEngine: 'yahoo', theme: 'neon', homepage: 'evil' }),
-    { version: 1, searchEngine: 'google', theme: 'dark', homepage: 'google' });
-  assert.deepEqual(normalizeSettings({ searchEngine: 'bing', theme: 'light', homepage: 'github' }),
-    { version: 1, searchEngine: 'bing', theme: 'light', homepage: 'github' });
-  assert.deepEqual(normalizeSettings(null), { version: 1, searchEngine: 'google', theme: 'dark', homepage: 'google' });
+  assert.deepEqual(normalizeSettings({ searchEngine: 'yahoo', theme: 'neon', homepage: 'evil', trackerBlocking: 'yes', httpsOnly: 1, tabSleepMinutes: 99 }),
+    { version: 1, searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0 });
+  assert.deepEqual(normalizeSettings({ searchEngine: 'bing', theme: 'light', homepage: 'github', trackerBlocking: false, httpsOnly: true, tabSleepMinutes: 15 }),
+    { version: 1, searchEngine: 'bing', theme: 'light', homepage: 'github', trackerBlocking: false, httpsOnly: true, tabSleepMinutes: 15 });
+  assert.deepEqual(normalizeSettings(null),
+    { version: 1, searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0 });
 });
 
 test('getHomeUrl returns preset homepages and falls back to Google', () => {
@@ -41,14 +42,16 @@ test('SettingsStore persists valid updates and ignores invalid ones', async () =
     const store = new SettingsStore(file);
     await store.load();
     assert.equal(store.getSync().searchEngine, 'google');
-    const updated = await store.update({ searchEngine: 'duckduckgo', theme: 'light', homepage: 'blank' });
-    assert.deepEqual(updated, { version: 1, searchEngine: 'duckduckgo', theme: 'light', homepage: 'blank' });
+    const updated = await store.update({ searchEngine: 'duckduckgo', theme: 'light', homepage: 'blank', httpsOnly: true, tabSleepMinutes: 15 });
+    assert.deepEqual(updated, { version: 1, searchEngine: 'duckduckgo', theme: 'light', homepage: 'blank', trackerBlocking: true, httpsOnly: true, tabSleepMinutes: 15 });
     const reloaded = new SettingsStore(file);
     await reloaded.load();
     assert.equal(reloaded.getSearchTemplateSync(), 'https://html.duckduckgo.com/html/?q=');
-    const ignored = await reloaded.update({ searchEngine: 'evil', theme: 'light', homepage: 'evil' });
+    const ignored = await reloaded.update({ searchEngine: 'evil', theme: 'light', homepage: 'evil', trackerBlocking: 'yes', tabSleepMinutes: 99 });
     assert.equal(ignored.searchEngine, 'duckduckgo');
     assert.equal(ignored.homepage, 'blank');
+    assert.equal(ignored.trackerBlocking, true);
+    assert.equal(ignored.tabSleepMinutes, 15);
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }

@@ -6,7 +6,7 @@ const crypto = require('node:crypto');
 const { app, BrowserWindow, ipcMain, protocol, session, shell, dialog, screen, nativeImage } = require('electron');
 const { TabManager } = require('./tab-manager');
 const { BrowserHistory, BookmarkStore, DebouncedWriter, JsonStore } = require('./storage');
-const { SettingsStore, getHomeUrl, isValidHomepage, isValidSearchEngine, isValidTheme } = require('./settings');
+const { SettingsStore, getHomeUrl, isValidHomepage, isValidSearchEngine, isValidTabSleepMinutes, isValidTheme } = require('./settings');
 const { parseSession } = require('./session-state');
 const { PermissionStore, permissionCheckAllows, permissionCheckKeys, permissionKeys, resolvePermissionOrigin } = require('./permissions');
 const { normalizeDownloadCapabilities } = require('./download-utils');
@@ -14,6 +14,7 @@ const { DownloadRegistry } = require('./download-registry');
 const { isAllowedUrl, isSafeExternalProtocol, normalizeInput, sanitizeTitle } = require('./url-utils');
 const { optionalUrl, requireId, requireOrigin, requirePermission, requireString } = require('./ipc-validation');
 const { buildErrorPage, isAllowedShellUrl, resolveRendererAsset } = require('./app-protocol');
+const { isTrackerRequest, shouldUpgradeToHttps } = require('./privacy');
 
 const CONTENT_TOP = 128;
 let mainWindow;
@@ -315,6 +316,17 @@ function configureSession() {
   });
   // HTTP durum hataları (404/500 …) ana frame'deyse hata sayfasına yönlendirilir.
   // Headers aşamasında işaretlemek, did-navigate'ten önce geçmiş yazımını engeller.
+  // Gizlilik: izleyici isteklerini engelle; HTTPS-only açıksa ana frame http navigasyonlarını yükselt.
+  contents.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*'] }, (details, callback) => {
+    const current = settings?.getSync();
+    if (current?.trackerBlocking && isTrackerRequest(details.url, details.resourceType)) {
+      return callback({ cancel: true });
+    }
+    if (current?.httpsOnly && shouldUpgradeToHttps(details.url, details.resourceType)) {
+      return callback({ redirectURL: details.url.replace(/^http:/i, 'https:') });
+    }
+    return callback({});
+  });
   contents.webRequest.onHeadersReceived({ urls: ['http://*/*', 'https://*/*'] }, (details, callback) => {
     if (details.resourceType === 'mainFrame' && details.statusCode >= 400) {
       const webContentsId = details.webContents?.id ?? details.webContentsId;
@@ -380,6 +392,7 @@ function createWindow() {
       }
     },
     getSearchTemplate: () => settings?.getSearchTemplateSync(),
+    getTabSleepMinutes: () => settings?.getSync().tabSleepMinutes || 0,
     onSessionChange: (data) => persistSession(data),
     onShortcut: (shortcut, tabId) => {
       mainWindow?.webContents.send('browser:event', { type: 'shortcut', shortcut, tabId });
@@ -460,6 +473,7 @@ ipcMain.handle('browser:action', async (event, action, payload = {}) => {
     case 'close-other-tabs': return tabs.closeOthers(requireId(payload.id));
     case 'close-tabs-to-right': return tabs.closeTabsToRight(requireId(payload.id));
     case 'set-tab-muted': return tabs.setMuted(requireId(payload.id), payload.muted);
+    case 'sleep-tab': return tabs.sleepTab(requireId(payload.id));
     case 'go-home': return tabs.navigate(requireId(payload.id), getHomeUrl(settings.getSync().homepage));
     case 'capture-page': {
       const tab = tabs.get(requireId(payload.id));
@@ -502,6 +516,18 @@ ipcMain.handle('browser:action', async (event, action, payload = {}) => {
       if (payload.homepage !== undefined) {
         if (!isValidHomepage(payload.homepage)) throw new Error('Geçersiz ana sayfa');
         patch.homepage = payload.homepage;
+      }
+      if (payload.trackerBlocking !== undefined) {
+        if (typeof payload.trackerBlocking !== 'boolean') throw new Error('Geçersiz izleyici ayarı');
+        patch.trackerBlocking = payload.trackerBlocking;
+      }
+      if (payload.httpsOnly !== undefined) {
+        if (typeof payload.httpsOnly !== 'boolean') throw new Error('Geçersiz HTTPS-only ayarı');
+        patch.httpsOnly = payload.httpsOnly;
+      }
+      if (payload.tabSleepMinutes !== undefined) {
+        if (!isValidTabSleepMinutes(payload.tabSleepMinutes)) throw new Error('Geçersiz uyutma süresi');
+        patch.tabSleepMinutes = payload.tabSleepMinutes;
       }
       const result = await settings.update(patch);
       mainWindow?.webContents.send('browser:event', { type: 'settings:updated', settings: result });

@@ -27,6 +27,7 @@ Own Browser, Electron ve Chromium tabanlı, odaklı ve güvenli masaüstü web t
 - Yeni sekme sayfası (logo, arama ve hızlı bağlantılar)
 - Sekme sağ-tık menüsü: sabitleme, çoğaltma, sessize alma, toplu kapatma
 - Ana sayfa düğmesi ve ayarlanabilir ana sayfa; ekran görüntüsü alma; iki aşamalı tarama verisi temizleme
+- Gizlilik: yerleşik izleyici engelleme, HTTPS-only modu ve pasif sekme uyutma (ayarlanabilir)
 
 ## Gereksinimler
 

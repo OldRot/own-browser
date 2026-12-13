@@ -525,3 +525,39 @@ test('TabManager setMuted toggles audio state', () => {
   assert.equal(manager.setMuted(tab.id, false).muted, false);
   assert.equal(internal.view.webContents.isAudioMuted(), false);
 });
+
+test('TabManager sleepTab unloads inactive tab and activate wakes it', () => {
+  const { manager } = makeManager();
+  const first = manager.create({ url: 'https://example.com/' });
+  const second = manager.create({ url: 'https://example.org/' });
+  const firstInternal = manager.get(first.id);
+  const slept = manager.sleepTab(first.id);
+  assert.equal(slept.discarded, true);
+  assert.equal(slept.url, 'https://example.com/');
+  assert.equal(firstInternal.view.webContents.loadedUrls.at(-1), 'about:blank');
+  assert.equal(manager.sleepTab(second.id), null); // aktif sekme uyutulamaz
+  manager.activate(first.id);
+  assert.equal(firstInternal.discarded, false);
+  assert.equal(firstInternal.view.webContents.loadedUrls.at(-1), 'https://example.com/');
+});
+
+test('TabManager checkSleepingTabs sleeps idle unpinned tabs when enabled', () => {
+  const { manager } = makeManager();
+  const a = manager.create({ url: 'https://a.example.com/' });
+  const b = manager.create({ url: 'https://b.example.com/' });
+  const c = manager.create({ url: 'https://c.example.com/' });
+  manager.togglePin(c.id);
+  const now = Date.now();
+  for (const tab of manager.tabs.values()) {
+    tab.lastActiveAt = now - 20 * 60000;
+    tab.loading = false;
+  }
+  manager.handlers.getTabSleepMinutes = () => 0;
+  assert.equal(manager.checkSleepingTabs(now), 0);
+  manager.handlers.getTabSleepMinutes = () => 15;
+  const slept = manager.checkSleepingTabs(now);
+  assert.equal(slept, 2); // a ve b uyur; c aktif+sabit
+  assert.equal(manager.get(a.id).discarded, true);
+  assert.equal(manager.get(b.id).discarded, true);
+  assert.equal(manager.get(c.id).discarded, false);
+});

@@ -167,6 +167,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .settings-danger .confirm-yes { background: var(--danger); color: #ffffff; }
 .settings-danger .confirm-yes:hover { opacity: .88; }
 .tab.pinned { min-width: 38px; max-width: 38px; padding: 0 4px; justify-content: center; }
+.tab.discarded .tab-title { opacity: .55; font-style: italic; }
 .tab.pinned .tab-title, .tab.pinned .tab-close { display: none; }
 .tab-muted { font-size: 10px; flex: 0 0 auto; }
 .newtab-page { position: fixed; z-index: 15; top: var(--header-height); right: 0; bottom: 0; left: 0; overflow: auto; background: var(--ink); display: grid; place-items: center; }
