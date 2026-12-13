@@ -1,6 +1,6 @@
 # Own Browser — Yol Haritası
 
-> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.8.3
+> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.8.4
 > Mimari detaylar: [ARCHITECTURE.md](ARCHITECTURE.md) · Sürüm planları: [`plan/`](../plan)
 
 ## İlkeler
@@ -85,6 +85,7 @@ yeniden denenebilir bir hata deneyimi. Plan: `plan/feature-browser-errors-0.6.md
 
 ## Değişiklik Kayıtları
 
+- **2026-12-13 (0.8.4):** Logo kuyruksuz sürümle değiştirildi (`build/tailless-fox-logo.png` ana kopya; ikon ve arayüz assets'i yenilendi).
 - **2026-12-13 (0.8.3):** Titlebar sadeleştirildi — logo ve OWN BROWSER yazısı kaldı.
 - **2026-12-13 (0.8.2):** Gerçek TAILLESS FOX logosu (`build/tailless-fox-logo-v2.png`) ikon ve
   arayüzde kullanılıyor: `icon.ico` logodan üretiliyor, titlebar ve hata sayfası gerçek PNG amblemi gösteriyor.

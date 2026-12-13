@@ -1,6 +1,6 @@
 # Own Browser — Mimari Harita
 
-> **Durum:** Sürüm 0.8.3 — 0.6 hata sayfaları + find/zoom/oturum/ayarlar özellikleri, TAILLESS FOX arayüz teması ve gerçek logosu, çok-ajanlı denetim ve session-izolasyon düzeltmeleri dahil (bkz. [Yol Haritası](ROADMAP.md))
+> **Durum:** Sürüm 0.8.4 — 0.6 hata sayfaları + find/zoom/oturum/ayarlar özellikleri, TAILLESS FOX arayüz teması ve gerçek (kuyruksuz) logosu, çok-ajanlı denetim ve session-izolasyon düzeltmeleri dahil (bkz. [Yol Haritası](ROADMAP.md))
 > **Son güncelleme:** 13 Aralık 2026
 > **Stack:** Electron 45 + Chromium, Node.js ≥ 22, saf CommonJS JavaScript (build adımı/framework yok)
 

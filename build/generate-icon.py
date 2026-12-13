@@ -1,6 +1,6 @@
 """Windows ikonunu gerçek TAILLESS FOX logosundan üretir.
 
-Kaynak: build/tailless-fox-logo-v2.png (2048x2048 RGBA ana kopya)
+Kaynak: build/tailless-fox-logo.png (2048x2048 RGBA ana kopya)
 Çıktı:  build/icon.ico (16..256 arası boyutlar)
 Kullanım: python build/generate-icon.py
 """
@@ -9,7 +9,7 @@ from pathlib import Path
 from PIL import Image
 
 ROOT = Path(__file__).parent
-SOURCE = ROOT / "tailless-fox-logo-v2.png"
+SOURCE = ROOT / "tailless-fox-logo.png"
 OUTPUT = ROOT / "icon.ico"
 SIZES = (16, 24, 32, 48, 64, 128, 256)
 
