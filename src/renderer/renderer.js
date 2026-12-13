@@ -15,7 +15,7 @@ const elements = Object.fromEntries(elementIds.map((id) => [
 
 let state = {
   tabs: [], activeId: null, bookmarks: [], history: [], downloads: [], permissions: [],
-  settings: { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false, customShortcuts: [] }
+  settings: { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false, customShortcuts: [], background: 'castle' }
 };
 let panelMode = 'bookmarks';
 let panelTrigger = null;
@@ -40,6 +40,16 @@ const activeTab = () => state.tabs.find((tab) => tab.id === state.activeId);
 
 function applyTheme() {
   document.documentElement.dataset.theme = state.settings?.theme === 'light' ? 'light' : 'dark';
+}
+
+const BACKGROUND_IDS = [
+  'castle', 'forest-fox', 'moon-sea', 'city', 'dunes',
+  'snow-aurora', 'space', 'sakura', 'volcano', 'minimal-fox'
+];
+
+function applyBackground() {
+  const id = BACKGROUND_IDS.includes(state.settings?.background) ? state.settings.background : 'castle';
+  elements.newtabPage.style.backgroundImage = `url("assets/wallpapers/${id}.jpg")`;
 }
 
 function applyVerticalTabs() {
@@ -287,6 +297,7 @@ function updateNewTabPage() {
   const tab = activeTab();
   const isBlank = Boolean(tab && tab.url === 'about:blank');
   elements.newtabPage.hidden = !isBlank;
+  if (isBlank) applyBackground();
   if (isBlank && !lastNewTabBlank) {
     renderNewTabTiles();
     elements.newtabInput.focus();
@@ -599,7 +610,12 @@ function renderSettings() {
     ], String(state.settings.tabSleepMinutes || 0), (value) => ({ tabSleepMinutes: Number(value) })),
     makeSelect('setting-tab-position', 'Sekme konumu', [
       ['top', 'Üst'], ['side', 'Yan (dikey)']
-    ], state.settings.verticalTabs === true ? 'side' : 'top', (value) => ({ verticalTabs: value === 'side' }))
+    ], state.settings.verticalTabs === true ? 'side' : 'top', (value) => ({ verticalTabs: value === 'side' })),
+    makeSelect('setting-background', 'Yeni sekme arka planı', [
+      ['castle', 'Gece Kalesi'], ['forest-fox', 'Tilki Ormanı'], ['moon-sea', 'Ay Denizi'],
+      ['city', 'Gece Şehri'], ['dunes', 'Çöl Akşamı'], ['snow-aurora', 'Karlı Aurora'],
+      ['space', 'Uzay'], ['sakura', 'Sakura'], ['volcano', 'Volkan'], ['minimal-fox', 'Minimal Tilki']
+    ], BACKGROUND_IDS.includes(state.settings.background) ? state.settings.background : 'castle', (value) => ({ background: value }))
   );
 
   const importRow = document.createElement('div');
@@ -1328,6 +1344,7 @@ window.browserAPI.onEvent((event) => {
     state.settings = event.settings;
     applyTheme();
     applyVerticalTabs();
+    applyBackground();
     renderNewTabTiles();
     if (!elements.panel.hidden && panelMode === 'settings') renderPanel();
   }
@@ -1349,9 +1366,10 @@ window.browserAPI.onPermissions((items) => {
 
 window.browserAPI.ready().then((initialState) => {
   state = { ...state, ...initialState };
-  if (!state.settings) state.settings = { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false, customShortcuts: [] };
+  if (!state.settings) state.settings = { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false, customShortcuts: [], background: 'castle' };
   applyTheme();
   applyVerticalTabs();
+  applyBackground();
   renderNewTabTiles();
   const panelState = readPanelState();
   if (panelState) {

@@ -7,7 +7,7 @@ const os = require('node:os');
 const { app, BrowserWindow, ipcMain, protocol, session, shell, dialog, screen, nativeImage, Menu, clipboard } = require('electron');
 const { TabManager } = require('./tab-manager');
 const { BrowserHistory, BookmarkStore, DebouncedWriter, JsonStore } = require('./storage');
-const { SettingsStore, getHomeUrl, isValidHomepage, isValidSearchEngine, isValidTabSleepMinutes, isValidTheme } = require('./settings');
+const { SettingsStore, getHomeUrl, isValidBackground, isValidHomepage, isValidSearchEngine, isValidTabSleepMinutes, isValidTheme } = require('./settings');
 const { parseSession } = require('./session-state');
 const { PermissionStore, permissionCheckAllows, permissionCheckKeys, permissionKeys, resolvePermissionOrigin } = require('./permissions');
 const { normalizeDownloadCapabilities } = require('./download-utils');
@@ -684,6 +684,10 @@ ipcMain.handle('browser:action', async (event, action, payload = {}) => {
       if (payload.customShortcuts !== undefined) {
         if (!Array.isArray(payload.customShortcuts)) throw new Error('Geçersiz kısayol listesi');
         patch.customShortcuts = payload.customShortcuts;
+      }
+      if (payload.background !== undefined) {
+        if (!isValidBackground(payload.background)) throw new Error('Geçersiz arka plan');
+        patch.background = payload.background;
       }
       const result = await settings.update(patch);
       mainWindow?.webContents.send('browser:event', { type: 'settings:updated', settings: result });

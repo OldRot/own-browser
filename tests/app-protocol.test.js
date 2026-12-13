@@ -9,7 +9,11 @@ test('resolveRendererAsset permits only the bundled renderer assets', () => {
   assert.equal(resolveRendererAsset('app://renderer/styles.css'), 'styles.css');
   assert.equal(resolveRendererAsset('app://renderer/renderer.js'), 'renderer.js');
   assert.equal(resolveRendererAsset('app://renderer/assets/logo.png'), 'assets/logo.png');
-  assert.equal(resolveRendererAsset('app://renderer/assets/wallpaper.jpg'), 'assets/wallpaper.jpg');
+  assert.equal(resolveRendererAsset('app://renderer/assets/wallpapers/castle.jpg'), 'assets/wallpapers/castle.jpg');
+  assert.equal(resolveRendererAsset('app://renderer/assets/wallpapers/minimal-fox.jpg'), 'assets/wallpapers/minimal-fox.jpg');
+  assert.equal(resolveRendererAsset('app://renderer/assets/wallpapers/evil.jpg'), null);
+  // Nokta segmentleri URL parser ile normalize olur; sonuç yine allowlist içindeki dosyadır.
+  assert.equal(resolveRendererAsset('app://renderer/assets/wallpapers/../logo.png'), 'assets/logo.png');
   assert.equal(resolveRendererAsset('app://renderer/assets/evil.png'), null);
 });
 

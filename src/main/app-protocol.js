@@ -1,6 +1,10 @@
 'use strict';
 
-const ALLOWED_ASSETS = new Set(['index.html', 'styles.css', 'renderer.js', 'assets/logo.png', 'assets/wallpaper.jpg']);
+const ALLOWED_ASSETS = new Set(['index.html', 'styles.css', 'renderer.js', 'assets/logo.png']);
+const WALLPAPER_IDS = [
+  'castle', 'forest-fox', 'moon-sea', 'city', 'dunes',
+  'snow-aurora', 'space', 'sakura', 'volcano', 'minimal-fox'
+];
 
 function resolveRendererAsset(value) {
   let url;
@@ -12,7 +16,10 @@ function resolveRendererAsset(value) {
   if (url.protocol !== 'app:' || url.hostname !== 'renderer') return null;
   if (url.username || url.password || url.port) return null;
   const fileName = url.pathname.startsWith('/') ? url.pathname.slice(1) : url.pathname;
-  return ALLOWED_ASSETS.has(fileName) ? fileName : null;
+  if (ALLOWED_ASSETS.has(fileName)) return fileName;
+  const wallpaperMatch = /^assets\/wallpapers\/([a-z-]+)\.jpg$/.exec(fileName);
+  if (wallpaperMatch && WALLPAPER_IDS.includes(wallpaperMatch[1])) return fileName;
+  return null;
 }
 
 function isAllowedShellUrl(value) {
@@ -109,4 +116,4 @@ function buildErrorUrl(target, description, code) {
   }
 }
 
-module.exports = { ALLOWED_ASSETS, buildErrorPage, buildErrorUrl, escapeHtml, isAllowedErrorUrl, isAllowedShellUrl, resolveRendererAsset, safeErrorHref };
+module.exports = { ALLOWED_ASSETS, WALLPAPER_IDS, buildErrorPage, buildErrorUrl, escapeHtml, isAllowedErrorUrl, isAllowedShellUrl, resolveRendererAsset, safeErrorHref };

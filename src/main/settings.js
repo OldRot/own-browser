@@ -25,8 +25,18 @@ const DEFAULT_SETTINGS = {
   httpsOnly: false,
   tabSleepMinutes: 0,
   verticalTabs: false,
-  customShortcuts: []
+  customShortcuts: [],
+  background: 'castle'
 };
+
+const BACKGROUND_IDS = [
+  'castle', 'forest-fox', 'moon-sea', 'city', 'dunes',
+  'snow-aurora', 'space', 'sakura', 'volcano', 'minimal-fox'
+];
+
+function isValidBackground(value) {
+  return BACKGROUND_IDS.includes(value);
+}
 
 function normalizeCustomShortcuts(value) {
   if (!Array.isArray(value)) return [];
@@ -78,7 +88,8 @@ function normalizeSettings(data) {
     httpsOnly: data.httpsOnly === true,
     tabSleepMinutes: isValidTabSleepMinutes(data.tabSleepMinutes) ? data.tabSleepMinutes : DEFAULT_SETTINGS.tabSleepMinutes,
     verticalTabs: data.verticalTabs === true,
-    customShortcuts: normalizeCustomShortcuts(data.customShortcuts)
+    customShortcuts: normalizeCustomShortcuts(data.customShortcuts),
+    background: isValidBackground(data.background) ? data.background : DEFAULT_SETTINGS.background
   };
 }
 
@@ -124,7 +135,8 @@ class SettingsStore {
         ...(typeof patch.httpsOnly === 'boolean' ? { httpsOnly: patch.httpsOnly } : {}),
         ...(isValidTabSleepMinutes(patch.tabSleepMinutes) ? { tabSleepMinutes: patch.tabSleepMinutes } : {}),
         ...(typeof patch.verticalTabs === 'boolean' ? { verticalTabs: patch.verticalTabs } : {}),
-        ...(Array.isArray(patch.customShortcuts) ? { customShortcuts: patch.customShortcuts } : {})
+        ...(Array.isArray(patch.customShortcuts) ? { customShortcuts: patch.customShortcuts } : {}),
+        ...(isValidBackground(patch.background) ? { background: patch.background } : {})
       });
       await this.store.write(next);
       this.cache = next;
@@ -136,6 +148,7 @@ class SettingsStore {
 }
 
 module.exports = {
+  BACKGROUND_IDS,
   DEFAULT_SETTINGS,
   HOMEPAGES,
   SEARCH_ENGINES,
@@ -143,6 +156,7 @@ module.exports = {
   SettingsStore,
   getHomeUrl,
   getSearchTemplate,
+  isValidBackground,
   isValidHomepage,
   isValidSearchEngine,
   isValidTabSleepMinutes,
