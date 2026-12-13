@@ -15,7 +15,7 @@ const elements = Object.fromEntries(elementIds.map((id) => [
 
 let state = {
   tabs: [], activeId: null, bookmarks: [], history: [], downloads: [], permissions: [],
-  settings: { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false, customShortcuts: [], background: 'castle', animatedBackground: true }
+  settings: { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false, customShortcuts: [], background: 'minimal-fox', animatedBackground: true }
 };
 let panelMode = 'bookmarks';
 let panelTrigger = null;
@@ -51,7 +51,7 @@ let appliedBackgroundId = null;
 let appliedAnimatedPref = null;
 
 function applyBackground() {
-  const id = BACKGROUND_IDS.includes(state.settings?.background) ? state.settings.background : 'castle';
+  const id = BACKGROUND_IDS.includes(state.settings?.background) && state.settings.background !== 'castle' ? state.settings.background : 'minimal-fox';
   const url = `url("assets/wallpapers/${id}.jpg")`;
   if (elements.newtabPage.style.backgroundImage !== url) {
     elements.newtabPage.style.backgroundImage = url;
@@ -319,7 +319,7 @@ const NTP_THEME_FX = {
   space: { stars: true, atom: true, meteor: true },
   sakura: { fall: { kind: 'petal', count: 60 } },
   volcano: { fall: { kind: 'ember', count: 48, ox: 0.5, oy: 0.34 }, glow: { x: 0.5, y: 0.36, r: 190, color: '255,140,60' } },
-  'minimal-fox': { stars: true, fall: { kind: 'firefly', count: 10 } }
+  'minimal-fox': { stars: true, fall: { kind: 'firefly', count: 10 }, mist: true, meteor: true }
 };
 let ntpAnim = null;
 
@@ -332,7 +332,7 @@ function startNewTabAnimation(themeId) {
   stopNewTabAnimation();
   const canvas = elements.newtabCanvas;
   if (!canvas) return;
-  canvas.dataset.theme = themeId || 'castle';
+  canvas.dataset.theme = themeId || 'minimal-fox';
   if (state.settings?.animatedBackground === false) {
     canvas.hidden = true;
     canvas.dataset.frames = '0';
@@ -914,12 +914,13 @@ function renderPermissions() {
 }
 
 function renderSettings() {
-  const makeSelect = (id, labelText, options, current, onChange) => {
+  const makeSelect = (id, labelText, options, current, onChange, description) => {
     const row = document.createElement('div');
     row.className = 'settings-row';
     const label = document.createElement('label');
     label.htmlFor = id;
     label.textContent = labelText;
+    if (description) label.title = description;
     const select = document.createElement('select');
     select.id = id;
     for (const [value, text] of options) {
@@ -945,36 +946,49 @@ function renderSettings() {
     return row;
   };
 
+  const searchRow = makeSelect('setting-search-engine', 'Arama motoru', [
+    ['google', 'Google'], ['bing', 'Bing'], ['duckduckgo', 'DuckDuckGo']
+  ], state.settings.searchEngine, (value) => ({ searchEngine: value }), 'Adres çubuğunda arama için kullanılacak motor');
+  const themeRow = makeSelect('setting-theme', 'Tema', [
+    ['dark', 'Koyu'], ['light', 'Açık']
+  ], state.settings.theme, (value) => ({ theme: value }), 'Koyu temada başlık alanı da koyu kalır');
+  const homepageRow = makeSelect('setting-homepage', 'Ana sayfa', [
+    ['google', 'Google'], ['duckduckgo', 'DuckDuckGo'], ['github', 'GitHub'], ['blank', 'Boş sayfa']
+  ], state.settings.homepage || 'google', (value) => ({ homepage: value }), 'Ana sayfa düğmesinin hedefi');
+  const trackerRow = makeSelect('setting-tracker-blocking', 'İzleyici engelleme', [
+    ['on', 'Açık'], ['off', 'Kapalı']
+  ], state.settings.trackerBlocking === false ? 'off' : 'on', (value) => ({ trackerBlocking: value === 'on' }), 'Bilinen izleyici alan adlarına istekleri engeller');
+  const httpsRow = makeSelect('setting-https-only', 'HTTPS-only modu', [
+    ['off', 'Kapalı'], ['on', 'Açık']
+  ], state.settings.httpsOnly === true ? 'on' : 'off', (value) => ({ httpsOnly: value === 'on' }), 'Herkese açık http gezintilerini https\'e yükseltir (yerel adresler hariç)');
+  const sleepRow = makeSelect('setting-tab-sleep', 'Pasif sekmeleri uyut', [
+    ['0', 'Kapalı'], ['5', '5 dakika'], ['15', '15 dakika'], ['30', '30 dakika']
+  ], String(state.settings.tabSleepMinutes || 0), (value) => ({ tabSleepMinutes: Number(value) }), 'Uzun süre kullanılmayan sekmeler bellekten düşürülür');
+  const positionRow = makeSelect('setting-tab-position', 'Sekme konumu', [
+    ['top', 'Üst'], ['side', 'Yan (dikey)']
+  ], state.settings.verticalTabs === true ? 'side' : 'top', (value) => ({ verticalTabs: value === 'side' }), 'Sekmelerin konumu: üst şerit veya sol sütun');
+  const backgroundRow = makeSelect('setting-background', 'Yeni sekme arka planı', [
+    ['castle', 'Gece Kalesi'], ['forest-fox', 'Tilki Ormanı'], ['moon-sea', 'Ay Denizi'],
+    ['city', 'Gece Şehri'], ['dunes', 'Çöl Akşamı'], ['snow-aurora', 'Karlı Aurora'],
+    ['space', 'Uzay'], ['sakura', 'Sakura'], ['volcano', 'Volkan'], ['minimal-fox', 'Minimal Tilki']
+  ], BACKGROUND_IDS.includes(state.settings.background) && state.settings.background !== 'castle' ? state.settings.background : 'minimal-fox', (value) => ({ background: value }), 'Yeni sekme sayfasının arka plan görseli');
+  const animatedRow = makeSelect('setting-animated-background', 'Hareketli arka plan', [
+    ['on', 'Açık'], ['off', 'Kapalı']
+  ], state.settings.animatedBackground === false ? 'off' : 'on', (value) => ({ animatedBackground: value === 'on' }), 'Arka planda canlı efektler (kar, yaprak, kor…)');
+
+  const makeGroup = (title, rows) => {
+    const group = document.createElement('div');
+    group.className = 'settings-group';
+    const heading = document.createElement('div');
+    heading.className = 'settings-group-title';
+    heading.textContent = title;
+    group.append(heading, ...rows);
+    return group;
+  };
   elements.panelList.append(
-    makeSelect('setting-search-engine', 'Arama motoru', [
-      ['google', 'Google'], ['bing', 'Bing'], ['duckduckgo', 'DuckDuckGo']
-    ], state.settings.searchEngine, (value) => ({ searchEngine: value })),
-    makeSelect('setting-theme', 'Tema', [
-      ['dark', 'Koyu'], ['light', 'Açık']
-    ], state.settings.theme, (value) => ({ theme: value })),
-    makeSelect('setting-homepage', 'Ana sayfa', [
-      ['google', 'Google'], ['duckduckgo', 'DuckDuckGo'], ['github', 'GitHub'], ['blank', 'Boş sayfa']
-    ], state.settings.homepage || 'google', (value) => ({ homepage: value })),
-    makeSelect('setting-tracker-blocking', 'İzleyici engelleme', [
-      ['on', 'Açık'], ['off', 'Kapalı']
-    ], state.settings.trackerBlocking === false ? 'off' : 'on', (value) => ({ trackerBlocking: value === 'on' })),
-    makeSelect('setting-https-only', 'HTTPS-only modu', [
-      ['off', 'Kapalı'], ['on', 'Açık']
-    ], state.settings.httpsOnly === true ? 'on' : 'off', (value) => ({ httpsOnly: value === 'on' })),
-    makeSelect('setting-tab-sleep', 'Pasif sekmeleri uyut', [
-      ['0', 'Kapalı'], ['5', '5 dakika'], ['15', '15 dakika'], ['30', '30 dakika']
-    ], String(state.settings.tabSleepMinutes || 0), (value) => ({ tabSleepMinutes: Number(value) })),
-    makeSelect('setting-tab-position', 'Sekme konumu', [
-      ['top', 'Üst'], ['side', 'Yan (dikey)']
-    ], state.settings.verticalTabs === true ? 'side' : 'top', (value) => ({ verticalTabs: value === 'side' })),
-    makeSelect('setting-background', 'Yeni sekme arka planı', [
-      ['castle', 'Gece Kalesi'], ['forest-fox', 'Tilki Ormanı'], ['moon-sea', 'Ay Denizi'],
-      ['city', 'Gece Şehri'], ['dunes', 'Çöl Akşamı'], ['snow-aurora', 'Karlı Aurora'],
-      ['space', 'Uzay'], ['sakura', 'Sakura'], ['volcano', 'Volkan'], ['minimal-fox', 'Minimal Tilki']
-    ], BACKGROUND_IDS.includes(state.settings.background) ? state.settings.background : 'castle', (value) => ({ background: value })),
-    makeSelect('setting-animated-background', 'Hareketli arka plan', [
-      ['on', 'Açık'], ['off', 'Kapalı']
-    ], state.settings.animatedBackground === false ? 'off' : 'on', (value) => ({ animatedBackground: value === 'on' }))
+    makeGroup('Genel', [searchRow, homepageRow]),
+    makeGroup('Görünüm', [themeRow, positionRow, backgroundRow, animatedRow]),
+    makeGroup('Gizlilik', [trackerRow, httpsRow, sleepRow])
   );
 
   const importRow = document.createElement('div');
@@ -997,7 +1011,6 @@ function renderSettings() {
     }
   });
   importRow.append(importLabel, importBtn);
-  elements.panelList.append(importRow);
 
   const clearRow = document.createElement('div');
   clearRow.className = 'settings-danger';
@@ -1029,7 +1042,7 @@ function renderSettings() {
     cancelBtn.addEventListener('click', () => { clearDataArmed = false; renderPanel(); });
     clearRow.append(confirmBtn, cancelBtn);
   }
-  elements.panelList.append(clearRow);
+  elements.panelList.append(makeGroup('Veriler', [importRow, clearRow]));
 }
 
 const PANEL_STATE_KEY = 'own-browser-panel-state';
@@ -1725,7 +1738,7 @@ window.browserAPI.onPermissions((items) => {
 
 window.browserAPI.ready().then((initialState) => {
   state = { ...state, ...initialState };
-  if (!state.settings) state.settings = { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false, customShortcuts: [], background: 'castle', animatedBackground: true };
+  if (!state.settings) state.settings = { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false, customShortcuts: [], background: 'minimal-fox', animatedBackground: true };
   applyTheme();
   applyVerticalTabs();
   applyBackground();

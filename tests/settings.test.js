@@ -10,11 +10,14 @@ const { normalizeInput } = require('../src/main/url-utils');
 
 test('normalizeSettings falls back to defaults for invalid values', () => {
   assert.deepEqual(normalizeSettings({ searchEngine: 'yahoo', theme: 'neon', homepage: 'evil', trackerBlocking: 'yes', httpsOnly: 1, tabSleepMinutes: 99 }),
-    { version: 1, searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false, customShortcuts: [], background: 'castle', animatedBackground: true });
+    { version: 1, searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false, customShortcuts: [], background: 'minimal-fox', animatedBackground: true });
   assert.deepEqual(normalizeSettings({ searchEngine: 'bing', theme: 'light', homepage: 'github', trackerBlocking: false, httpsOnly: true, tabSleepMinutes: 15 }),
-    { version: 1, searchEngine: 'bing', theme: 'light', homepage: 'github', trackerBlocking: false, httpsOnly: true, tabSleepMinutes: 15, verticalTabs: false, customShortcuts: [], background: 'castle', animatedBackground: true });
+    { version: 1, searchEngine: 'bing', theme: 'light', homepage: 'github', trackerBlocking: false, httpsOnly: true, tabSleepMinutes: 15, verticalTabs: false, customShortcuts: [], background: 'minimal-fox', animatedBackground: true });
   assert.deepEqual(normalizeSettings(null),
-    { version: 1, searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false, customShortcuts: [], background: 'castle', animatedBackground: true });
+    { version: 1, searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false, customShortcuts: [], background: 'minimal-fox', animatedBackground: true });
+  // Eski varsayılan 'castle' ana arka plan olarak Minimal Tilki'ye taşınır.
+  assert.equal(normalizeSettings({ background: 'castle' }).background, 'minimal-fox');
+  assert.equal(normalizeSettings({ background: 'sakura' }).background, 'sakura');
 });
 
 test('normalizeCustomShortcuts filters invalid entries and caps at 12', () => {
@@ -59,7 +62,7 @@ test('SettingsStore persists valid updates and ignores invalid ones', async () =
     await store.load();
     assert.equal(store.getSync().searchEngine, 'google');
     const updated = await store.update({ searchEngine: 'duckduckgo', theme: 'light', homepage: 'blank', httpsOnly: true, tabSleepMinutes: 15, animatedBackground: false });
-    assert.deepEqual(updated, { version: 1, searchEngine: 'duckduckgo', theme: 'light', homepage: 'blank', trackerBlocking: true, httpsOnly: true, tabSleepMinutes: 15, verticalTabs: false, customShortcuts: [], background: 'castle', animatedBackground: false });
+    assert.deepEqual(updated, { version: 1, searchEngine: 'duckduckgo', theme: 'light', homepage: 'blank', trackerBlocking: true, httpsOnly: true, tabSleepMinutes: 15, verticalTabs: false, customShortcuts: [], background: 'minimal-fox', animatedBackground: false });
     const reloaded = new SettingsStore(file);
     await reloaded.load();
     assert.equal(reloaded.getSearchTemplateSync(), 'https://html.duckduckgo.com/html/?q=');

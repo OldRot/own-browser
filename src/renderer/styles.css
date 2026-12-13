@@ -158,6 +158,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .find-count { min-width: 52px; text-align: center; color: var(--muted); font-size: 11px; }
 .find-button { width: 28px; height: 28px; border: 0; border-radius: 5px; background: transparent; color: var(--muted); cursor: pointer; font-size: 16px; transition: background-color .15s ease, color .15s ease; }
 .find-button:hover { background: var(--panel-raised); color: var(--heading); }
+.settings-group { display: grid; gap: 7px; }
+.settings-group-title { padding: 4px 2px 6px; border-bottom: 1px solid var(--line); color: var(--heading); font-size: 11px; font-weight: 700; letter-spacing: .6px; text-transform: uppercase; }
+.settings-group + .settings-group { margin-top: 8px; }
 .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 11px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
 .settings-row label { font-size: 12px; font-weight: 700; color: var(--heading); }
 .settings-row select { height: 30px; border: 1px solid var(--line); border-radius: 5px; background: var(--ink); color: var(--text); font-size: 12px; padding: 0 6px; }
@@ -182,7 +185,7 @@ body.vertical-tabs .toolbar { margin-top: 42px; }
 .tab.discarded .tab-title { opacity: .55; font-style: italic; }
 .tab.pinned .tab-title, .tab.pinned .tab-close { display: none; }
 .tab-muted { font-size: 10px; flex: 0 0 auto; }
-.newtab-page { position: fixed; z-index: 15; top: var(--header-height); right: 0; bottom: 0; left: 0; overflow: auto; background: var(--ink) url('assets/wallpapers/castle.jpg') center / cover no-repeat; }
+.newtab-page { position: fixed; z-index: 15; top: var(--header-height); right: 0; bottom: 0; left: 0; overflow: auto; background: var(--ink) url('assets/wallpapers/minimal-fox.jpg') center / cover no-repeat; }
 .newtab-page[hidden] { display: none; }
 .newtab-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
 .newtab-canvas[hidden] { display: none; }

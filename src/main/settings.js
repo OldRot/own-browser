@@ -26,7 +26,7 @@ const DEFAULT_SETTINGS = {
   tabSleepMinutes: 0,
   verticalTabs: false,
   customShortcuts: [],
-  background: 'castle',
+  background: 'minimal-fox',
   animatedBackground: true
 };
 
@@ -90,7 +90,8 @@ function normalizeSettings(data) {
     tabSleepMinutes: isValidTabSleepMinutes(data.tabSleepMinutes) ? data.tabSleepMinutes : DEFAULT_SETTINGS.tabSleepMinutes,
     verticalTabs: data.verticalTabs === true,
     customShortcuts: normalizeCustomShortcuts(data.customShortcuts),
-    background: isValidBackground(data.background) ? data.background : DEFAULT_SETTINGS.background,
+    // Eski varsayılan 'castle' ana arka plan olarak Minimal Tilki'ye taşındı.
+    background: isValidBackground(data.background) && data.background !== 'castle' ? data.background : DEFAULT_SETTINGS.background,
     animatedBackground: data.animatedBackground !== false
   };
 }

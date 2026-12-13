@@ -604,12 +604,17 @@ def scene_volcano():
 
 def scene_minimal():
     img = gradient([(0, (8, 8, 10)), (0.7, (12, 12, 14)), (1, (16, 15, 16))])
-    # Dev soluk logo filigranı
+    # Dev soluk logo filigranı (üstte belirgin, alta doğru sönümlenen)
     try:
         logo = Image.open(LOGO).convert("RGBA").resize((980, 980))
-        alpha = logo.split()[3].point(lambda a: int(a * 0.16))
-        logo.putalpha(alpha)
-        img.paste(logo, (W // 2 - 490, 60), logo)
+        grad = Image.new("L", (1, 980))
+        for y in range(980):
+            grad.putpixel((0, y), int(56 - 40 * (y / 979)))
+        grad = grad.resize((980, 980))
+        alpha = logo.split()[3]
+        from PIL import ImageChops
+        logo.putalpha(ImageChops.multiply(alpha, grad))
+        img.paste(logo, (W // 2 - 490, 40), logo)
     except Exception:
         pass
     img = stars(img, 150, int(H * 0.6), 103, bright=False)
@@ -617,10 +622,15 @@ def scene_minimal():
     # Ufuk çizgisi + sırt
     d.line((0, 760, W, 760), fill=(120, 120, 124, 180), width=2)
     img = ridge(img, [(0, 790), (500, 752), (900, 762), (1300, 756), (1600, 785)], (22, 22, 26, 255))
+    img = cloud(img, 800, 738, 1000, (205, 212, 225, 22))
     d = ImageDraw.Draw(img, "RGBA")
+    pine(d, 170, 794, 96, (8, 8, 11, 255))
+    pine(d, 1440, 794, 118, (8, 8, 11, 255))
     # Sırt üstünde oturan tilki
     sitting_fox(d, 800, 764, 1.35, (2, 2, 3, 255))
-    # İnce hilal
+    # İnce hilal (+ parıltı)
+    img = cloud(img, 1260, 150, 240, (230, 230, 235, 20))
+    d = ImageDraw.Draw(img, "RGBA")
     d.ellipse((1260 - 34, 150 - 34, 1260 + 34, 150 + 34), fill=(228, 228, 230, 255))
     d.ellipse((1240 - 30, 138 - 30, 1240 + 30, 138 + 30), fill=(10, 10, 12, 255))
     # Zemin dokusu noktaları
