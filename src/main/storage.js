@@ -9,19 +9,33 @@ class JsonStore {
     this.filePath = filePath;
     this.fallback = fallback;
     this.writeQueue = Promise.resolve();
+    this.cacheValue = null;
+    this.cacheKey = null;
   }
 
   async read() {
     await this.writeQueue;
     try {
+      const stat = await fs.stat(this.filePath);
+      const key = `${stat.mtimeMs}:${stat.size}:${stat.ctimeMs}`;
+      if (this.cacheKey === key && this.cacheValue !== null) return structuredClone(this.cacheValue);
       const raw = await fs.readFile(this.filePath, 'utf8');
       const parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== 'object') return structuredClone(this.fallback);
-      // Dizi/object şekli fallback ile uyuşmuyorsa bozuk kabul edip fallback dön.
-      if (Array.isArray(parsed) !== Array.isArray(this.fallback)) return structuredClone(this.fallback);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) !== Array.isArray(this.fallback)) {
+        // Dizi/object şekli fallback ile uyuşmuyorsa bozuk kabul edip fallback dön.
+        this.cacheValue = structuredClone(this.fallback);
+        this.cacheKey = key;
+        return structuredClone(this.fallback);
+      }
+      this.cacheValue = structuredClone(parsed);
+      this.cacheKey = key;
       return parsed;
     } catch (error) {
-      if (error.code === 'ENOENT') return structuredClone(this.fallback);
+      if (error.code === 'ENOENT') {
+        this.cacheKey = null;
+        this.cacheValue = null;
+        return structuredClone(this.fallback);
+      }
       if (error instanceof SyntaxError) {
         const backupPath = `${this.filePath}.corrupt-${Date.now()}-${crypto.randomUUID()}`;
         try {
@@ -47,6 +61,14 @@ class JsonStore {
       try {
         await fs.writeFile(temporaryPath, snapshot, { encoding: 'utf8', flag: 'wx' });
         await fs.rename(temporaryPath, this.filePath);
+        try {
+          const stat = await fs.stat(this.filePath);
+          this.cacheValue = JSON.parse(snapshot);
+          this.cacheKey = `${stat.mtimeMs}:${stat.size}:${stat.ctimeMs}`;
+        } catch {
+          this.cacheKey = null;
+          this.cacheValue = null;
+        }
       } catch (error) {
         await fs.rm(temporaryPath, { force: true }).catch(() => {});
         throw error;

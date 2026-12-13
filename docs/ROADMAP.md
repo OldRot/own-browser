@@ -1,6 +1,6 @@
 # Own Browser — Yol Haritası
 
-> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.20.0
+> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.21.0
 > Mimari detaylar: [ARCHITECTURE.md](ARCHITECTURE.md) · Sürüm planları: [`plan/`](../plan)
 
 ## İlkeler
@@ -86,6 +86,7 @@ yeniden denenebilir bir hata deneyimi. Plan: `plan/feature-browser-errors-0.6.md
 ## Değişiklik Kayıtları
 
 - **2026-12-13 (0.18.0):** Ayarlar dört gruba toplandı (Genel/Görünüm/Gizlilik/Veriler, ipucu metinleriyle); varsayılan arka plan Minimal Tilki oldu (eski castle tercihi taşınır) ve sahne sis/ayla geliştirildi.
+- **2026-12-13 (0.21.0):** Hız/kararlılık turu — JsonStore stat-önbelleği, indirme IPC kısmesi (100ms), render birleştirme (setTimeout), sekme DOM imza koruması, shell çökme döngüsü sınırı (60sn'de 3), main-process hata yakalama.
 - **2026-12-13 (0.20.0):** Bellek tasarrufu (serbest bellek <%15'te en eski pasif sekmeleri uyutma) ve çoklu monitör pencere konumu (ikincil ekran konumu korunur, ekran kaldırılınca görünür alana kıstırılır).
 - **2026-12-13 (0.19.0):** Kararlılık/performans turu — paralel açılış yüklemeleri, layout sınır önbelleği, sekme DOM imza koruması, panel listesi 100 kayıt sınırı, favicon 64KB sınırı, sekme spellcheck kapalı, main-process hata yakalama.
 - **2026-12-13 (0.17.2):** Performans — sekme arka plan kısıtlaması kapatıldı, disk önbelleği 256MB'a büyütüldü, GPU blokajı yoksayılıyor.

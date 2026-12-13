@@ -276,3 +276,22 @@ test('DebouncedWriter recovers its queue after a failed write', async () => {
   assert.deepEqual(writes, ['good']);
   assert.equal(errors.length, 0);
 });
+
+test('JsonStore caches reads, isolates clones and detects external changes', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'own-browser-jsoncache-'));
+  try {
+    const file = path.join(dir, 'data.json');
+    const store = new JsonStore(file, { entries: [] });
+    await store.write({ entries: [{ url: 'https://a.example/' }] });
+    const first = await store.read();
+    first.entries.push({ url: 'https://evil.example/' });
+    const second = await store.read();
+    assert.equal(second.entries.length, 1);
+    assert.equal(second.entries[0].url, 'https://a.example/');
+    await fs.writeFile(file, JSON.stringify({ entries: [{ url: 'https://b.example/longer-path' }] }));
+    const third = await store.read();
+    assert.equal(third.entries[0].url, 'https://b.example/longer-path');
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});

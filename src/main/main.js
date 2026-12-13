@@ -332,11 +332,16 @@ function configureSession() {
     } else {
       item.setSaveDialogOptions({ defaultPath: item.getFilename() });
     }
+    let lastIpcSentAt = 0;
     const sendDownload = (state, terminal = false) => {
       const record = downloadRecord(id, item, state);
       if (terminal) downloadRegistry.finish(id, record);
       else downloadRegistry.update(id, record);
       schedulePersistDownloads(terminal);
+      // İlerleme olayları saniyede çok kez gelebilir; IPC'yi 100ms ile sınırla.
+      const now = Date.now();
+      if (!terminal && now - lastIpcSentAt < 100) return;
+      lastIpcSentAt = now;
       mainWindow?.webContents.send('browser:download', record);
     };
     item.on('updated', (_event, state) => sendDownload(state));
@@ -577,8 +582,17 @@ function createWindow() {
   });
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   mainWindow.on('resize', () => tabs.layout());
+  const shellCrashTimes = [];
+  mainWindow.webContents.on('did-finish-load', () => { shellCrashTimes.length = 0; });
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
     if (details.reason === 'clean-exit') return;
+    const now = Date.now();
+    while (shellCrashTimes.length && now - shellCrashTimes[0] > 60000) shellCrashTimes.shift();
+    shellCrashTimes.push(now);
+    if (shellCrashTimes.length > 3) {
+      console.error('[shell] 60 saniyede 3ten fazla çökme; otomatik yeniden yükleme durduruldu');
+      return;
+    }
     const window = mainWindow;
     setTimeout(() => {
       if (window && !window.isDestroyed()) window.webContents.reload();

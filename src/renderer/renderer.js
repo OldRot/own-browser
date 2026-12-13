@@ -665,7 +665,17 @@ function updateNewTabPage() {
   lastNewTabBlank = isBlank;
 }
 
+let renderQueued = false;
 function render() {
+  if (renderQueued) return;
+  renderQueued = true;
+  setTimeout(() => {
+    renderQueued = false;
+    renderNow();
+  }, 0);
+}
+
+function renderNow() {
   const activeChanged = state.activeId !== lastActiveId;
   const previousActiveId = lastActiveId;
   lastActiveId = state.activeId;
