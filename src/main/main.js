@@ -3,7 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { app, BrowserWindow, ipcMain, protocol, session, shell, dialog, screen } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, session, shell, dialog, screen, nativeImage } = require('electron');
 const { TabManager } = require('./tab-manager');
 const { BrowserHistory, BookmarkStore, DebouncedWriter, JsonStore } = require('./storage');
 const { SettingsStore, isValidSearchEngine, isValidTheme } = require('./settings');
@@ -337,9 +337,14 @@ function createWindow() {
   const workArea = screen.getPrimaryDisplay().workAreaSize;
   const width = Math.min(1440, workArea.width);
   const height = Math.min(900, workArea.height);
+  // Geliştirme çalıştırmalarında görev çubuğu/Alt+Tab ikonu electron.exe
+  // varsayılanı (atom) yerine kendi logomuz olsun; paketli sürümde exe
+  // ikonu (icon.ico) zaten logodan üretiliyor.
+  const appIcon = nativeImage.createFromPath(path.join(__dirname, '..', 'renderer', 'assets', 'logo.png'));
   mainWindow = new BrowserWindow({
     width,
     height,
+    icon: appIcon.isEmpty() ? undefined : appIcon,
     minWidth: Math.min(900, width),
     minHeight: Math.min(600, height),
     frame: false,
