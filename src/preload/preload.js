@@ -9,7 +9,7 @@ const allowedActions = new Set([
   'pause-download', 'resume-download', 'open-external', 'window-minimize',
   'window-maximize', 'window-close',
   'reopen-closed-tab', 'find-in-page', 'stop-find-in-page',
-  'zoom-in', 'zoom-out', 'zoom-reset', 'get-settings', 'update-settings'
+  'zoom-in', 'zoom-out', 'zoom-reset', 'get-settings', 'update-settings', 'set-panel-open'
 ]);
 
 if (process.env.OWN_BROWSER_SMOKE_TEST === '1') {

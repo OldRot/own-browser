@@ -453,6 +453,7 @@ ipcMain.handle('browser:action', async (event, action, payload = {}) => {
     case 'zoom-in': return tabs.zoomBy(requireId(payload.id), 'in');
     case 'zoom-out': return tabs.zoomBy(requireId(payload.id), 'out');
     case 'zoom-reset': return tabs.zoomBy(requireId(payload.id), 'reset');
+    case 'set-panel-open': return tabs.setPanelOpen(payload.open === true);
     case 'get-settings': return settings.snapshot();
     case 'update-settings': {
       const patch = {};

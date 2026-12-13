@@ -471,3 +471,14 @@ test('TabManager manual reload cancels a pending automatic crash recovery', asyn
   assert.equal(internal.view, viewAfterReload);
   assert.deepEqual(internal.view.webContents.loadedUrls, ['https://example.com/']);
 });
+
+test('TabManager panel open shrinks tab bounds so the panel stays visible and clickable', () => {
+  const { manager } = makeManager();
+  const tab = manager.create({ url: 'https://example.com/' });
+  const internal = manager.get(tab.id);
+  assert.equal(internal.view.bounds.width, 1000);
+  assert.equal(manager.setPanelOpen(true), true);
+  assert.equal(internal.view.bounds.width, 586); // 1000 - (390 panel + 24)
+  assert.equal(manager.setPanelOpen(false), false);
+  assert.equal(internal.view.bounds.width, 1000);
+});

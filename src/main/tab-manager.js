@@ -16,6 +16,7 @@ class TabManager {
     this.tabs = new Map();
     this.activeId = null;
     this.closedTabs = [];
+    this.panelOpen = false;
   }
 
   searchTemplate() {
@@ -473,10 +474,21 @@ class TabManager {
     return true;
   }
 
+  // Panel, sekme WebContentsView'larının altında kalırsa fiziksel olarak
+  // görünmez ve tıklanamaz olur (native view üstte boyanır). Panel açıkken
+  // sekmeleri panel genişliği kadar daraltırız; panel shell DOM'unda görünür kalır.
+  setPanelOpen(open) {
+    this.panelOpen = open === true;
+    this.layout();
+    return this.panelOpen;
+  }
+
   layout() {
     const { width, height } = this.window.getContentBounds();
+    const panelInset = this.panelOpen ? Math.min(390, Math.max(0, width - 24)) + 24 : 0;
+    const viewWidth = Math.max(0, width - panelInset);
     for (const tab of this.tabs.values()) {
-      tab.view.setBounds({ x: 0, y: this.contentTop, width, height: Math.max(0, height - this.contentTop) });
+      tab.view.setBounds({ x: 0, y: this.contentTop, width: viewWidth, height: Math.max(0, height - this.contentTop) });
     }
   }
 

@@ -487,6 +487,7 @@ function updatePanelButtonState() {
 
 function closePanel({ restoreFocus = true } = {}) {
   elements.panel.hidden = true;
+  action('set-panel-open', { open: false });
   updatePanelButtonState();
   writePanelState();
   if (restoreFocus && panelTrigger?.isConnected) panelTrigger.focus();
@@ -496,6 +497,7 @@ function openPanel(mode, trigger) {
   panelMode = mode;
   panelTrigger = trigger ?? panelTrigger;
   elements.panel.hidden = false;
+  action('set-panel-open', { open: true });
   updatePanelButtonState();
   renderPanel();
   writePanelState();
@@ -756,6 +758,7 @@ window.browserAPI.ready().then((initialState) => {
     panelTrigger = panelButtonForMode(panelState.mode);
     if (panelState.open) {
       elements.panel.hidden = false;
+      action('set-panel-open', { open: true });
       renderPanel();
       elements.panelClose.focus();
     }

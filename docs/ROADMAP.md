@@ -1,6 +1,6 @@
 # Own Browser — Yol Haritası
 
-> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.8.6
+> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.8.7
 > Mimari detaylar: [ARCHITECTURE.md](ARCHITECTURE.md) · Sürüm planları: [`plan/`](../plan)
 
 ## İlkeler
@@ -85,6 +85,7 @@ yeniden denenebilir bir hata deneyimi. Plan: `plan/feature-browser-errors-0.6.md
 
 ## Değişiklik Kayıtları
 
+- **2026-12-13 (0.8.7):** Yan panel düzeltmesi — panel açıkken sekme görünümleri panel genişliği kadar daraltılıyor; panel artık sekme içeriğinin altında kalmıyor (görünür ve tıklanabilir).
 - **2026-12-13 (0.8.6):** Pencere ikonu proje logosuna ayarlandı — geliştirme çalışmalarında da görev çubuğu Electron atomu yerine logo gösteriyor.
 - **2026-12-13 (0.8.5):** Araç çubuğu taşma düzeltmesi — pencere, birincil ekranın çalışma alanına
   kıstırılıyor (1440 DIP, %125 ölçekte sağ düğmeleri ekran dışına itiyordu); toolbar düğmeleri
