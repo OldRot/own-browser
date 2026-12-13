@@ -8,6 +8,8 @@ test('resolveRendererAsset permits only the bundled renderer assets', () => {
   assert.equal(resolveRendererAsset('app://renderer/index.html'), 'index.html');
   assert.equal(resolveRendererAsset('app://renderer/styles.css'), 'styles.css');
   assert.equal(resolveRendererAsset('app://renderer/renderer.js'), 'renderer.js');
+  assert.equal(resolveRendererAsset('app://renderer/assets/logo.png'), 'assets/logo.png');
+  assert.equal(resolveRendererAsset('app://renderer/assets/evil.png'), null);
 });
 
 test('resolveRendererAsset rejects traversal, other hosts and schemes', () => {
@@ -70,6 +72,7 @@ test('buildErrorPage is script-free and escapes untrusted content', () => {
   assert.ok(!html.includes('<script>'));
   assert.ok(!html.includes('<img src=x'));
   assert.ok(html.includes('Tekrar dene'));
+  assert.ok(html.includes('src="own-error://asset/logo.png"'));
   assert.ok(html.includes('href="https://example.com/?q=%3Cscript%3E"'));
 });
 

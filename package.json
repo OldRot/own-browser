@@ -1,6 +1,6 @@
 {
   "name": "own-browser",
-  "version": "0.8.1",
+  "version": "0.8.2",
   "private": true,
   "description": "Chromium tabanlı, güvenli ve odaklı masaüstü tarayıcı",
   "author": "Own Browser Team",

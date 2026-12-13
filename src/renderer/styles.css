@@ -86,7 +86,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   border-bottom: 1px solid rgba(255,255,255,.1);
 }
 .brand { display: flex; align-items: center; gap: 9px; font-size: 13px; font-weight: 800; letter-spacing: .5px; color: var(--brand); text-shadow: 2px 2px 5px rgba(0,0,0,.85); }
-.brand-emblem { width: 30px; height: 30px; flex: 0 0 auto; filter: drop-shadow(0 4px 3px rgba(0,0,0,.4)); }
+.brand-emblem { width: 30px; height: 30px; flex: 0 0 auto; object-fit: contain; display: block; filter: drop-shadow(0 4px 3px rgba(0,0,0,.4)); }
 .brand-sub { font-size: 9px; font-weight: 400; letter-spacing: .18em; color: #a3a3a3; text-shadow: 1px 1px 3px rgba(0,0,0,.85); }
 .window-actions { height: 100%; display: flex; -webkit-app-region: no-drag; }
 .window-button { width: 46px; border: 0; border-left: 1px solid rgba(255,255,255,.1); background: transparent; color: #d4d4d4; cursor: pointer; font-size: 17px; transition: background-color .15s ease, color .15s ease; }

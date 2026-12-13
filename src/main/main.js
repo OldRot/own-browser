@@ -207,7 +207,8 @@ function registerAppProtocol() {
   const contentTypes = {
     '.html': 'text/html; charset=utf-8',
     '.css': 'text/css; charset=utf-8',
-    '.js': 'text/javascript; charset=utf-8'
+    '.js': 'text/javascript; charset=utf-8',
+    '.png': 'image/png'
   };
   // 'app' handler'ı yalnızca shell session'ında kayıtlıdır: web içerikli
   // sekmeler (defaultSession) bu protokole hiç erişemez (fetch dahil).
@@ -225,6 +226,14 @@ function registerAppProtocol() {
   });
   session.defaultSession.protocol.handle('own-error', async (request) => {
     const url = new URL(request.url);
+    if (url.hostname === 'asset' && url.pathname === '/logo.png') {
+      try {
+        const data = await fs.readFile(path.join(rendererRoot, 'assets', 'logo.png'));
+        return new Response(data, { status: 200, headers: { 'Content-Type': 'image/png' } });
+      } catch {
+        return new Response('Not found', { status: 404 });
+      }
+    }
     const target = url.searchParams.get('target') || '';
     const description = url.searchParams.get('description') || 'Sayfa yüklenemedi';
     const code = url.searchParams.get('code') || '';

@@ -1,6 +1,6 @@
 'use strict';
 
-const ALLOWED_ASSETS = new Set(['index.html', 'styles.css', 'renderer.js']);
+const ALLOWED_ASSETS = new Set(['index.html', 'styles.css', 'renderer.js', 'assets/logo.png']);
 
 function resolveRendererAsset(value) {
   let url;
@@ -67,13 +67,13 @@ function buildErrorPage(target, description, code) {
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src own-error:;">
 <title>Sayfa yüklenemedi</title>
 <style>
 :root { color-scheme: dark; font-family: Inter, "Segoe UI", Arial, sans-serif; }
 body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #0a0a0a; color: #f2f2f2; }
 main { width: min(680px, calc(100% - 48px)); padding: 40px; border: 1px solid #333; border-left: 5px solid #a3a3a3; border-radius: 6px; background: #161616; box-shadow: 0 24px 70px rgba(0,0,0,.5); }
-.mark { display: inline-grid; place-items: center; width: 52px; height: 52px; border-radius: 6px; background: #f5f5f5; color: #0a0a0a; font-size: 28px; font-weight: 800; }
+.mark { display: block; width: 64px; height: 64px; object-fit: contain; }
 h1 { margin: 20px 0 10px; font-size: 32px; font-weight: 800; letter-spacing: .5px; color: #ffffff; }
 p { color: #a3a3a3; line-height: 1.55; }
 code { display: block; overflow-wrap: anywhere; margin-top: 18px; padding: 14px; border: 1px solid #333; border-radius: 6px; background: #0d0d0d; color: #d4d4d4; font-family: "JetBrains Mono", "Cascadia Mono", Consolas, monospace; font-size: 13px; }
@@ -84,7 +84,7 @@ code { display: block; overflow-wrap: anywhere; margin-top: 18px; padding: 14px;
 </head>
 <body>
 <main>
-<div class="mark" aria-hidden="true">!</div>
+<img class="mark" src="own-error://asset/logo.png" alt="" width="64" height="64" />
 <h1>Sayfa yüklenemedi</h1>
 <p>${safeDescription}${safeCode ? ` (hata kodu ${safeCode})` : ''}</p>
 <code>${safeTarget}</code>
