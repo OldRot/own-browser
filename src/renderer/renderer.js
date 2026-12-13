@@ -15,7 +15,7 @@ const elements = Object.fromEntries(elementIds.map((id) => [
 
 let state = {
   tabs: [], activeId: null, bookmarks: [], history: [], downloads: [], permissions: [],
-  settings: { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0 }
+  settings: { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false }
 };
 let panelMode = 'bookmarks';
 let panelTrigger = null;
@@ -40,6 +40,12 @@ const activeTab = () => state.tabs.find((tab) => tab.id === state.activeId);
 
 function applyTheme() {
   document.documentElement.dataset.theme = state.settings?.theme === 'light' ? 'light' : 'dark';
+}
+
+function applyVerticalTabs() {
+  const on = state.settings?.verticalTabs === true;
+  document.body.classList.toggle('vertical-tabs', on);
+  action('set-left-inset', { width: on ? 240 : 0 });
 }
 
 function showToast(message) {
@@ -466,6 +472,7 @@ function renderSettings() {
       }
       state.settings = result;
       applyTheme();
+      applyVerticalTabs();
       showToast('Ayarlar kaydedildi');
       renderPanel();
     });
@@ -491,8 +498,33 @@ function renderSettings() {
     ], state.settings.httpsOnly === true ? 'on' : 'off', (value) => ({ httpsOnly: value === 'on' })),
     makeSelect('setting-tab-sleep', 'Pasif sekmeleri uyut', [
       ['0', 'Kapalı'], ['5', '5 dakika'], ['15', '15 dakika'], ['30', '30 dakika']
-    ], String(state.settings.tabSleepMinutes || 0), (value) => ({ tabSleepMinutes: Number(value) }))
+    ], String(state.settings.tabSleepMinutes || 0), (value) => ({ tabSleepMinutes: Number(value) })),
+    makeSelect('setting-tab-position', 'Sekme konumu', [
+      ['top', 'Üst'], ['side', 'Yan (dikey)']
+    ], state.settings.verticalTabs === true ? 'side' : 'top', (value) => ({ verticalTabs: value === 'side' }))
   );
+
+  const importRow = document.createElement('div');
+  importRow.className = 'settings-row';
+  const importLabel = document.createElement('label');
+  importLabel.textContent = 'Chrome/Edge verileri';
+  const importBtn = document.createElement('button');
+  importBtn.type = 'button';
+  importBtn.className = 'settings-danger-btn';
+  importBtn.textContent = 'İçe aktar';
+  importBtn.addEventListener('click', async () => {
+    importBtn.disabled = true;
+    const result = await action('import-browser-data');
+    importBtn.disabled = false;
+    if (result) {
+      const total = (result.bookmarksAdded || 0) + (result.historyAdded || 0);
+      showToast(total > 0
+        ? `${result.bookmarksAdded} yer işareti ve ${result.historyAdded} geçmiş kaydı içe aktarıldı`
+        : 'İçe aktarılacak yeni veri bulunamadı');
+    }
+  });
+  importRow.append(importLabel, importBtn);
+  elements.panelList.append(importRow);
 
   const clearRow = document.createElement('div');
   clearRow.className = 'settings-danger';
@@ -1174,9 +1206,13 @@ window.browserAPI.onEvent((event) => {
     handleShortcut(event.shortcut, event.tabId);
   } else if (event.type === 'toast') {
     showToast(event.message || '');
+  } else if (event.type === 'bookmarks:updated') {
+    state.bookmarks = event.items || [];
+    if (!elements.panel.hidden && panelMode === 'bookmarks') renderPanel();
   } else if (event.type === 'settings:updated') {
     state.settings = event.settings;
     applyTheme();
+    applyVerticalTabs();
     if (!elements.panel.hidden && panelMode === 'settings') renderPanel();
   }
 });
@@ -1197,8 +1233,9 @@ window.browserAPI.onPermissions((items) => {
 
 window.browserAPI.ready().then((initialState) => {
   state = { ...state, ...initialState };
-  if (!state.settings) state.settings = { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0 };
+  if (!state.settings) state.settings = { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false };
   applyTheme();
+  applyVerticalTabs();
   const panelState = readPanelState();
   if (panelState) {
     panelMode = panelState.mode;

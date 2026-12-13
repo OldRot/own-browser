@@ -155,6 +155,35 @@ class BrowserHistory {
     });
   }
 
+  // Toplu içe aktarma: girdiler en yeni önce kabul edilir; yinelenen URL'ler atlanır.
+  importEntries(imported) {
+    return this.mutate((entries) => {
+      const existingByUrl = new Map(entries.map((item) => [item.url, item]));
+      const seen = new Set();
+      const fresh = [];
+      for (const entry of Array.isArray(imported) ? imported : []) {
+        if (!isStoredEntry(entry) || seen.has(entry.url)) continue;
+        seen.add(entry.url);
+        const existing = existingByUrl.get(entry.url);
+        if (existing) {
+          if (entry.title && entry.title !== 'Yeni sekme' && (!existing.title || existing.title === 'Yeni sekme')) {
+            existing.title = entry.title;
+          }
+          continue;
+        }
+        fresh.push({
+          ...entry,
+          id: crypto.randomUUID(),
+          visitedAt: typeof entry.visitedAt === 'string' && entry.visitedAt ? entry.visitedAt : new Date().toISOString()
+        });
+      }
+      const freshUrls = new Set(fresh.map((item) => item.url));
+      const merged = [...fresh, ...entries.filter((item) => !freshUrls.has(item.url))];
+      entries.splice(0, entries.length, ...merged.slice(0, this.limit));
+      return { entries, added: fresh.length };
+    });
+  }
+
   updateTitle(url, title) {
     return this.mutate((entries) => {
       if (!title) return entries;
@@ -202,6 +231,21 @@ class BookmarkStore {
     });
     this.mutationQueue = operation.catch(() => {});
     return operation;
+  }
+
+  // Toplu içe aktarma: mevcutların sonuna eklenir, yinelenen URL'ler atlanır.
+  importBookmarks(imported) {
+    return this.mutate((items) => {
+      const existing = new Set(items.map((item) => item.url));
+      let added = 0;
+      for (const entry of Array.isArray(imported) ? imported : []) {
+        if (!isStoredEntry(entry) || existing.has(entry.url)) continue;
+        existing.add(entry.url);
+        items.push({ ...entry, id: crypto.randomUUID(), createdAt: new Date().toISOString() });
+        added += 1;
+      }
+      return { items, added };
+    });
   }
 
   async toggle(item) {

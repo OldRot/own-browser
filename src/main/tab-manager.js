@@ -18,6 +18,7 @@ class TabManager {
     this.closedTabs = [];
     this.panelOpen = false;
     this.splitPartnerId = null;
+    this.leftInset = 0;
     this.tabsSuppressed = false;
     if (typeof handlers.getTabSleepMinutes === 'function') {
       this.sleepTimer = setInterval(() => this.checkSleepingTabs(), 30000);
@@ -615,6 +616,13 @@ class TabManager {
     return this.panelOpen;
   }
 
+  setLeftInset(px) {
+    const value = Math.round(Number(px));
+    this.leftInset = Number.isFinite(value) && value > 0 ? value : 0;
+    this.layout();
+    return this.leftInset;
+  }
+
   syncTabVisibility() {
     for (const item of this.tabs.values()) {
       item.view.setVisible(
@@ -652,17 +660,18 @@ class TabManager {
   layout() {
     const { width, height } = this.window.getContentBounds();
     const panelInset = this.panelOpen ? Math.min(390, Math.max(0, width - 24)) + 24 : 0;
-    const totalWidth = Math.max(0, width - panelInset);
+    const insetX = Math.min(Math.max(0, this.leftInset || 0), width);
+    const totalWidth = Math.max(0, width - panelInset - insetX);
     const partner = this.splitPartnerId ? this.tabs.get(this.splitPartnerId) : null;
     const hasSplit = Boolean(partner && partner.id !== this.activeId);
     const leftWidth = hasSplit ? Math.floor(totalWidth / 2) : totalWidth;
     for (const tab of this.tabs.values()) {
-      let x = 0;
+      let x = insetX;
       let viewWidth = totalWidth;
       if (hasSplit && tab.id === this.activeId) {
         viewWidth = Math.max(0, leftWidth - 1);
       } else if (hasSplit && tab.id === partner.id) {
-        x = leftWidth + 1;
+        x = insetX + leftWidth + 1;
         viewWidth = Math.max(0, totalWidth - leftWidth - 1);
       }
       tab.view.setBounds({ x, y: this.contentTop, width: viewWidth, height: Math.max(0, height - this.contentTop) });

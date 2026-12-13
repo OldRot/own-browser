@@ -22,7 +22,8 @@ const DEFAULT_SETTINGS = {
   homepage: 'google',
   trackerBlocking: true,
   httpsOnly: false,
-  tabSleepMinutes: 0
+  tabSleepMinutes: 0,
+  verticalTabs: false
 };
 
 function isValidSearchEngine(value) {
@@ -58,7 +59,8 @@ function normalizeSettings(data) {
     homepage: isValidHomepage(data.homepage) ? data.homepage : DEFAULT_SETTINGS.homepage,
     trackerBlocking: data.trackerBlocking !== false,
     httpsOnly: data.httpsOnly === true,
-    tabSleepMinutes: isValidTabSleepMinutes(data.tabSleepMinutes) ? data.tabSleepMinutes : DEFAULT_SETTINGS.tabSleepMinutes
+    tabSleepMinutes: isValidTabSleepMinutes(data.tabSleepMinutes) ? data.tabSleepMinutes : DEFAULT_SETTINGS.tabSleepMinutes,
+    verticalTabs: data.verticalTabs === true
   };
 }
 
@@ -102,7 +104,8 @@ class SettingsStore {
         ...(isValidHomepage(patch.homepage) ? { homepage: patch.homepage } : {}),
         ...(typeof patch.trackerBlocking === 'boolean' ? { trackerBlocking: patch.trackerBlocking } : {}),
         ...(typeof patch.httpsOnly === 'boolean' ? { httpsOnly: patch.httpsOnly } : {}),
-        ...(isValidTabSleepMinutes(patch.tabSleepMinutes) ? { tabSleepMinutes: patch.tabSleepMinutes } : {})
+        ...(isValidTabSleepMinutes(patch.tabSleepMinutes) ? { tabSleepMinutes: patch.tabSleepMinutes } : {}),
+        ...(typeof patch.verticalTabs === 'boolean' ? { verticalTabs: patch.verticalTabs } : {})
       });
       await this.store.write(next);
       this.cache = next;

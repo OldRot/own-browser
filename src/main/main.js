@@ -3,6 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const os = require('node:os');
 const { app, BrowserWindow, ipcMain, protocol, session, shell, dialog, screen, nativeImage, Menu, clipboard } = require('electron');
 const { TabManager } = require('./tab-manager');
 const { BrowserHistory, BookmarkStore, DebouncedWriter, JsonStore } = require('./storage');
@@ -16,6 +17,7 @@ const { optionalUrl, requireId, requireOrigin, requirePermission, requireString 
 const { buildErrorPage, isAllowedShellUrl, resolveRendererAsset } = require('./app-protocol');
 const { isTrackerRequest, shouldUpgradeToHttps } = require('./privacy');
 const { normalizeWindowState } = require('./window-state');
+const { chromeHistoryRowsToEntries, parseChromeBookmarks } = require('./browser-import');
 
 const CONTENT_TOP = 128;
 let mainWindow;
@@ -435,6 +437,61 @@ function showPageContextMenu(params, tab) {
   Menu.buildFromTemplate(items).popup({ window: win, x: params.x, y: params.y });
 }
 
+async function importBrowserData() {
+  const localAppData = process.env.LOCALAPPDATA || '';
+  const profiles = [
+    { name: 'Chrome', dir: path.join(localAppData, 'Google', 'Chrome', 'User Data', 'Default') },
+    { name: 'Edge', dir: path.join(localAppData, 'Microsoft', 'Edge', 'User Data', 'Default') }
+  ];
+  let bookmarksAdded = 0;
+  let historyAdded = 0;
+  const sources = [];
+  for (const profile of profiles) {
+    try {
+      const raw = await fs.readFile(path.join(profile.dir, 'Bookmarks'), 'utf8');
+      const parsed = parseChromeBookmarks(JSON.parse(raw));
+      if (parsed.length) {
+        const result = await bookmarks.importBookmarks(parsed);
+        bookmarksAdded += result.added;
+        if (!sources.includes(profile.name)) sources.push(profile.name);
+        sendToRenderer('browser:event', { type: 'bookmarks:updated', items: result.items });
+      }
+    } catch (error) {
+      if (error.code !== 'ENOENT') console.error(`[import] ${profile.name} yer işaretleri okunamadı:`, error.message);
+    }
+    try {
+      const historyPath = path.join(profile.dir, 'History');
+      await fs.access(historyPath);
+      const { DatabaseSync } = require('node:sqlite');
+      const tmpCopy = path.join(os.tmpdir(), `own-browser-import-${process.pid}-${Date.now()}-${Math.floor(Math.random() * 1e6)}.sqlite`);
+      await fs.copyFile(historyPath, tmpCopy);
+      try {
+        const db = new DatabaseSync(tmpCopy, { readOnly: true });
+        let rows = [];
+        try {
+          const stmt = db.prepare('SELECT url, title, last_visit_time FROM urls ORDER BY last_visit_time DESC LIMIT 1000');
+          // Chrome zaman damgaları JS safe-integer sınırının üstündedir.
+          if (typeof stmt.setReadBigInts === 'function') stmt.setReadBigInts(true);
+          rows = stmt.all();
+        } finally {
+          db.close();
+        }
+        if (rows.length) {
+          const result = await history.importEntries(chromeHistoryRowsToEntries(rows));
+          historyAdded += result.added;
+          if (!sources.includes(profile.name)) sources.push(profile.name);
+          sendToRenderer('browser:history', result.entries);
+        }
+      } finally {
+        await fs.rm(tmpCopy, { force: true }).catch(() => {});
+      }
+    } catch (error) {
+      if (error.code !== 'ENOENT') console.error(`[import] ${profile.name} geçmişi okunamadı:`, error.message);
+    }
+  }
+  return { bookmarksAdded, historyAdded, sources };
+}
+
 function createWindow() {
   // Pencereyi ekran calisma alanina sigdir: 1440 DIP, olcekli (orn. %125)
   // veya kucuk ekranlarda sag kenardan tasip arac cubugu dugmelerini
@@ -574,6 +631,8 @@ ipcMain.handle('browser:action', async (event, action, payload = {}) => {
     case 'sleep-tab': return tabs.sleepTab(requireId(payload.id));
     case 'set-split-partner': return tabs.setSplitPartner(payload.id == null ? null : requireId(payload.id));
     case 'set-tabs-hidden': return tabs.setTabsSuppressed(payload.hidden === true);
+    case 'set-left-inset': return tabs.setLeftInset(payload.width);
+    case 'import-browser-data': return importBrowserData();
     case 'go-home': return tabs.navigate(requireId(payload.id), getHomeUrl(settings.getSync().homepage));
     case 'capture-page': {
       const tab = tabs.get(requireId(payload.id));
@@ -616,6 +675,10 @@ ipcMain.handle('browser:action', async (event, action, payload = {}) => {
       if (payload.tabSleepMinutes !== undefined) {
         if (!isValidTabSleepMinutes(payload.tabSleepMinutes)) throw new Error('Geçersiz uyutma süresi');
         patch.tabSleepMinutes = payload.tabSleepMinutes;
+      }
+      if (payload.verticalTabs !== undefined) {
+        if (typeof payload.verticalTabs !== 'boolean') throw new Error('Geçersiz sekme konumu ayarı');
+        patch.verticalTabs = payload.verticalTabs;
       }
       const result = await settings.update(patch);
       mainWindow?.webContents.send('browser:event', { type: 'settings:updated', settings: result });

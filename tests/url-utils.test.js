@@ -560,6 +560,18 @@ test('TabManager split screen lays out halves and swaps on activate', () => {
   assert.equal(manager.splitPartnerId, null);
 });
 
+test('TabManager left inset offsets tab bounds (vertical tabs)', () => {
+  const { manager } = makeManager();
+  const tab = manager.create({ url: 'https://example.com/' });
+  const internal = manager.get(tab.id);
+  assert.equal(manager.setLeftInset(240), 240);
+  assert.deepEqual({ x: internal.view.bounds.x, w: internal.view.bounds.width }, { x: 240, w: 760 });
+  assert.equal(manager.setLeftInset(0), 0);
+  assert.deepEqual({ x: internal.view.bounds.x, w: internal.view.bounds.width }, { x: 0, w: 1000 });
+  assert.equal(manager.setLeftInset(-5), 0);
+  assert.equal(manager.setLeftInset('x'), 0);
+});
+
 test('TabManager checkSleepingTabs sleeps idle unpinned tabs when enabled', () => {
   const { manager } = makeManager();
   const a = manager.create({ url: 'https://a.example.com/' });

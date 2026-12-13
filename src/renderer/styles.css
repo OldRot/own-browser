@@ -166,6 +166,18 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .settings-danger button:hover { background: var(--danger); color: #ffffff; }
 .settings-danger .confirm-yes { background: var(--danger); color: #ffffff; }
 .settings-danger .confirm-yes:hover { opacity: .88; }
+.settings-danger-btn { height: 30px; padding: 0 12px; border: 1px solid var(--line); border-radius: 5px; background: var(--ink); color: var(--text); cursor: pointer; font-weight: 700; font-size: 12px; }
+.settings-danger-btn:hover:not(:disabled) { border-color: var(--accent); background: var(--panel-raised); }
+.settings-danger-btn:disabled { opacity: .5; cursor: default; }
+body.vertical-tabs .tab-strip { position: fixed; top: var(--header-height); right: auto; bottom: 0; left: 0; width: 240px; height: auto; flex-direction: column; align-items: stretch; padding: 10px 8px; border-right: 1px solid var(--line); background: var(--panel); }
+body.vertical-tabs .tabs { flex-direction: column; overflow-y: auto; overflow-x: hidden; }
+body.vertical-tabs .tab { width: 100%; min-width: 0; max-width: none; height: 38px; border-radius: 6px; }
+body.vertical-tabs .tab.active { box-shadow: inset 2px 0 0 #a3a3a3; }
+body.vertical-tabs .tab.pinned { min-width: 0; max-width: none; width: 100%; padding: 0 9px; justify-content: flex-start; }
+body.vertical-tabs .tab.pinned .tab-title { display: block; }
+body.vertical-tabs .new-tab { align-self: flex-start; margin-top: 6px; }
+body.vertical-tabs .newtab-page { left: 240px; }
+body.vertical-tabs .toolbar { margin-top: 42px; }
 .tab.pinned { min-width: 38px; max-width: 38px; padding: 0 4px; justify-content: center; }
 .tab.discarded .tab-title { opacity: .55; font-style: italic; }
 .tab.pinned .tab-title, .tab.pinned .tab-close { display: none; }
