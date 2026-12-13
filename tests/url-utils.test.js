@@ -572,6 +572,17 @@ test('TabManager left inset offsets tab bounds (vertical tabs)', () => {
   assert.equal(manager.setLeftInset('x'), 0);
 });
 
+test('TabManager hides blank tab views so the new-tab page stays visible', () => {
+  const { manager } = makeManager();
+  const blank = manager.create({ url: 'about:blank' });
+  const blankInternal = manager.get(blank.id);
+  assert.equal(blankInternal.view.visible, false);
+  trigger(blankInternal, 'did-navigate-in-page', {}, 'https://example.com/spa', true);
+  assert.equal(blankInternal.view.visible, true);
+  trigger(blankInternal, 'did-navigate', {}, 'about:blank');
+  assert.equal(blankInternal.view.visible, false);
+});
+
 test('TabManager checkSleepingTabs sleeps idle unpinned tabs when enabled', () => {
   const { manager } = makeManager();
   const a = manager.create({ url: 'https://a.example.com/' });

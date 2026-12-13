@@ -143,6 +143,7 @@ class TabManager {
       tab.crashed = false;
       tab.recovering = false;
       tab.lastActiveAt = Date.now();
+      this.syncTabVisibility();
       this.handlers.onNavigate?.(url, tab.title);
       send('tab:updated', this.publicTab(tab));
       this.persistSession();
@@ -150,6 +151,7 @@ class TabManager {
     wc.on('did-navigate-in-page', (_event, url, isMainFrame) => {
       if (!isCurrentView() || !isMainFrame) return;
       tab.url = url;
+      this.syncTabVisibility();
       // SPA rota değişimi başlığı da güncellediyse oturuma eski başlık yazılmasın.
       try {
         const currentTitle = sanitizeTitle(typeof wc.getTitle === 'function' ? wc.getTitle() : '');
@@ -625,8 +627,12 @@ class TabManager {
 
   syncTabVisibility() {
     for (const item of this.tabs.values()) {
+      // about:blank sekmelerin görünümü gizlenir: shell DOM'daki yeni sekme
+      // sayfası (NTP) native görünümün altında kalıp görünmez olurdu.
       item.view.setVisible(
-        !this.tabsSuppressed && (item.id === this.activeId || item.id === this.splitPartnerId)
+        !this.tabsSuppressed
+        && item.url !== 'about:blank'
+        && (item.id === this.activeId || item.id === this.splitPartnerId)
       );
     }
   }

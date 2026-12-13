@@ -1,6 +1,6 @@
 # Own Browser — Yol Haritası
 
-> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.14.0
+> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.14.1
 > Mimari detaylar: [ARCHITECTURE.md](ARCHITECTURE.md) · Sürüm planları: [`plan/`](../plan)
 
 ## İlkeler
@@ -85,6 +85,7 @@ yeniden denenebilir bir hata deneyimi. Plan: `plan/feature-browser-errors-0.6.md
 
 ## Değişiklik Kayıtları
 
+- **2026-12-13 (0.14.1):** Yeni sekme sayfası düzeltmesi — `about:blank` sekme görünümleri gizleniyor; NTP artık fiziksel olarak görünür ve tıklanabilir.
 - **2026-12-13 (0.14.0):** Yeni sekme sayfası yenilendi — üretilmiş gece-kalesi arka planı, beyaz arama hapı, ikon karoları ve kalıcı özel kısayollar (ekle/kaldır).
 - **2026-12-13 (0.13.0):** Dikey sekmeler (sol sütun, ayarlanabilir) ve Chrome/Edge içe aktarma (yer işaretleri + geçmiş; BigInt zaman damgası düzeltmesiyle).
 - **2026-12-13 (0.12.0):** Günlük kullanım cilası — pencere konumu/boyutu kalıcı; Ctrl+Tab ve Ctrl+1-9 sekme geçişi, orta-tık kapatma; adres çubuğu önerileri (geçmiş/yera işareti, ok tuşları); durdur düğmesi/yakınlaştırma göstergesi; ses çalan sekme göstergesi; sayfa sağ-tık menüsü; reduced-motion desteği.
