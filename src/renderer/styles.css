@@ -182,16 +182,26 @@ body.vertical-tabs .toolbar { margin-top: 42px; }
 .tab.discarded .tab-title { opacity: .55; font-style: italic; }
 .tab.pinned .tab-title, .tab.pinned .tab-close { display: none; }
 .tab-muted { font-size: 10px; flex: 0 0 auto; }
-.newtab-page { position: fixed; z-index: 15; top: var(--header-height); right: 0; bottom: 0; left: 0; overflow: auto; background: var(--ink); display: grid; place-items: center; }
+.newtab-page { position: fixed; z-index: 15; top: var(--header-height); right: 0; bottom: 0; left: 0; overflow: auto; background: var(--ink) url('assets/wallpaper.jpg') center / cover no-repeat; }
 .newtab-page[hidden] { display: none; }
-.newtab-inner { width: min(680px, calc(100vw - 48px)); padding: 24px 0 48px; text-align: center; }
-.newtab-logo { width: 96px; height: 96px; object-fit: contain; }
-.newtab-inner h2 { margin: 14px 0 18px; font-size: 28px; font-weight: 800; letter-spacing: .5px; color: var(--heading); }
-.newtab-form input { width: 100%; height: 46px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); padding: 0 14px; font-size: 14px; outline: 0; text-align: center; }
-.newtab-form input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.newtab-tiles { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 18px; }
-.newtab-tile { padding: 10px 14px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); color: var(--text); cursor: pointer; font-weight: 700; font-size: 13px; transition: border-color .15s ease, background-color .15s ease; }
-.newtab-tile:hover { border-color: var(--accent); background: var(--panel-raised); color: var(--heading); }
+.newtab-inner { width: min(680px, calc(100vw - 48px)); margin: 0 auto; padding: 9vh 0 48px; text-align: center; }
+.newtab-logo { width: 84px; height: 84px; object-fit: contain; filter: drop-shadow(0 6px 18px rgba(0,0,0,.6)); }
+.newtab-search { display: flex; align-items: center; gap: 10px; margin-top: 22px; padding: 0 18px; height: 54px; border-radius: 999px; background: #ffffff; box-shadow: 0 10px 32px rgba(0,0,0,.45); }
+.newtab-search-icon { font-size: 17px; flex: 0 0 auto; }
+.newtab-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: #111827; font-size: 16px; }
+.newtab-search input:focus-visible { outline: none; }
+.newtab-tiles { display: flex; flex-wrap: wrap; gap: 8px 18px; justify-content: center; margin-top: 30px; }
+.newtab-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 8px; width: 76px; padding: 0; border: 0; background: transparent; color: #ffffff; cursor: pointer; font-size: 12px; font-weight: 700; text-shadow: 0 1px 6px rgba(0,0,0,.8); }
+.newtab-tile-icon { width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; background: rgba(10,10,12,.62); border: 1px solid rgba(255,255,255,.18); color: #ffffff; font-size: 21px; font-weight: 800; overflow: hidden; transition: background-color .15s ease, transform .15s ease; }
+.newtab-tile:hover .newtab-tile-icon { background: rgba(10,10,12,.85); transform: translateY(-2px); }
+.newtab-tile-icon img { width: 34px; height: 34px; object-fit: contain; }
+.newtab-tile-label { max-width: 76px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.newtab-tile-remove { position: absolute; top: -4px; right: 2px; width: 20px; height: 20px; border-radius: 50%; border: 1px solid rgba(255,255,255,.25); background: rgba(10,10,12,.85); color: #ffffff; cursor: pointer; font-size: 12px; line-height: 1; display: none; }
+.newtab-tile:hover .newtab-tile-remove { display: block; }
+.newtab-add-form { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin: 22px auto 0; width: min(480px, 100%); padding: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.newtab-add-form[hidden] { display: none; }
+.newtab-add-form input { flex: 1 1 160px; min-width: 0; height: 36px; border: 1px solid var(--line); border-radius: 5px; background: var(--ink); color: var(--text); padding: 0 10px; font-size: 13px; outline: 0; }
+.newtab-add-form button { height: 36px; padding: 0 14px; border: 1px solid var(--line); border-radius: 5px; background: var(--panel-raised); color: var(--heading); cursor: pointer; font-weight: 700; font-size: 13px; }
 .tab-context-menu { position: fixed; z-index: 40; min-width: 210px; padding: 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); box-shadow: 0 14px 36px rgba(0,0,0,.45); }
 .tab-context-menu[hidden] { display: none; }
 .tab-context-menu button { display: block; width: 100%; padding: 8px 10px; border: 0; border-radius: 4px; background: transparent; color: var(--text); cursor: pointer; font-size: 13px; text-align: left; }

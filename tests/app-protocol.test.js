@@ -9,6 +9,7 @@ test('resolveRendererAsset permits only the bundled renderer assets', () => {
   assert.equal(resolveRendererAsset('app://renderer/styles.css'), 'styles.css');
   assert.equal(resolveRendererAsset('app://renderer/renderer.js'), 'renderer.js');
   assert.equal(resolveRendererAsset('app://renderer/assets/logo.png'), 'assets/logo.png');
+  assert.equal(resolveRendererAsset('app://renderer/assets/wallpaper.jpg'), 'assets/wallpaper.jpg');
   assert.equal(resolveRendererAsset('app://renderer/assets/evil.png'), null);
 });
 

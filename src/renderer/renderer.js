@@ -5,7 +5,7 @@ const elementIds = [
   'history', 'bookmarks', 'downloads', 'permissions', 'settings', 'panel', 'panel-title', 'panel-list', 'panel-close',
   'clear-history', 'toast', 'minimize', 'maximize', 'close', 'security-mark',
   'findbar', 'find-input', 'find-count', 'find-prev', 'find-next', 'find-close',
-  'newtab-page', 'newtab-form', 'newtab-input', 'tab-context-menu',
+  'newtab-page', 'newtab-form', 'newtab-input', 'tab-context-menu', 'newtab-tiles', 'newtab-add-form', 'newtab-add-name', 'newtab-add-url', 'newtab-add-cancel',
   'command-palette', 'command-input', 'command-list'
 ];
 const elements = Object.fromEntries(elementIds.map((id) => [
@@ -15,7 +15,7 @@ const elements = Object.fromEntries(elementIds.map((id) => [
 
 let state = {
   tabs: [], activeId: null, bookmarks: [], history: [], downloads: [], permissions: [],
-  settings: { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false }
+  settings: { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false, customShortcuts: [] }
 };
 let panelMode = 'bookmarks';
 let panelTrigger = null;
@@ -188,11 +188,109 @@ function renderToolbar() {
   elements.bookmark.setAttribute('aria-label', elements.bookmark.title);
 }
 
+const DEFAULT_TILES = [
+  { name: 'Google', url: 'https://www.google.com', icon: 'G', color: '#3565d8' },
+  { name: 'YouTube', url: 'https://www.youtube.com', icon: '▶', color: '#c03a2b' },
+  { name: 'GitHub', url: 'https://github.com', icon: 'GH', color: '#333942' },
+  { name: 'Wikipedia', url: 'https://tr.wikipedia.org', icon: 'V', color: '#555f6b' },
+  { name: 'BBC Türkçe', url: 'https://www.bbc.com/turkce', icon: 'B', color: '#8f2f26' },
+  { name: 'Tailless Fox', url: 'https://tailless-fox-archive.onrender.com', logo: true }
+];
+
+function tileColorFor(name) {
+  const palette = ['#7a4a21', '#276749', '#5b3a8e', '#8f2f26', '#2563eb', '#0f766e'];
+  let hash = 0;
+  for (const ch of String(name || '?')) hash = (hash * 31 + ch.codePointAt(0)) >>> 0;
+  return palette[hash % palette.length];
+}
+
+function makeShortcutTile({ name, url, icon, color, logo, custom }) {
+  const tile = document.createElement('button');
+  tile.type = 'button';
+  tile.className = 'newtab-tile';
+  tile.dataset.url = url;
+  tile.title = url;
+  tile.setAttribute('aria-label', `${name} aç`);
+  const iconEl = document.createElement('span');
+  iconEl.className = 'newtab-tile-icon';
+  if (logo) {
+    const img = document.createElement('img');
+    img.src = 'assets/logo.png';
+    img.alt = '';
+    img.width = 34;
+    img.height = 34;
+    img.draggable = false;
+    iconEl.append(img);
+  } else {
+    iconEl.style.background = color || tileColorFor(name);
+    iconEl.textContent = icon || String(name || '?').trim().charAt(0).toLocaleUpperCase('tr-TR');
+  }
+  const label = document.createElement('span');
+  label.className = 'newtab-tile-label';
+  label.textContent = name;
+  tile.append(iconEl, label);
+  if (custom) {
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'newtab-tile-remove';
+    remove.textContent = '×';
+    remove.title = 'Kısayolu kaldır';
+    remove.setAttribute('aria-label', `${name} kısayolunu kaldır`);
+    remove.addEventListener('click', async (event) => {
+      event.stopPropagation();
+      const next = (state.settings.customShortcuts || []).filter((item) => item.url !== url);
+      const result = await action('update-settings', { customShortcuts: next });
+      if (result) {
+        state.settings = result;
+        renderNewTabTiles();
+        showToast('Kısayol kaldırıldı');
+      }
+    });
+    tile.append(remove);
+  }
+  tile.addEventListener('click', () => {
+    if (activeTab()) action('navigate', { id: state.activeId, url });
+  });
+  return tile;
+}
+
+function renderNewTabTiles() {
+  elements.newtabTiles.replaceChildren();
+  for (const tile of DEFAULT_TILES) elements.newtabTiles.append(makeShortcutTile(tile));
+  for (const shortcut of state.settings?.customShortcuts || []) {
+    elements.newtabTiles.append(makeShortcutTile({
+      ...shortcut,
+      icon: String(shortcut.name || '?').trim().charAt(0).toLocaleUpperCase('tr-TR'),
+      color: tileColorFor(shortcut.name),
+      custom: true
+    }));
+  }
+  const addTile = document.createElement('button');
+  addTile.type = 'button';
+  addTile.className = 'newtab-tile';
+  addTile.setAttribute('aria-label', 'Kısayol ekle');
+  const addIcon = document.createElement('span');
+  addIcon.className = 'newtab-tile-icon';
+  addIcon.textContent = '+';
+  const addLabel = document.createElement('span');
+  addLabel.className = 'newtab-tile-label';
+  addLabel.textContent = 'Kısayol ekle';
+  addTile.append(addIcon, addLabel);
+  addTile.addEventListener('click', () => {
+    elements.newtabAddForm.hidden = false;
+    elements.newtabAddName.focus();
+  });
+  elements.newtabTiles.append(addTile);
+}
+
 function updateNewTabPage() {
   const tab = activeTab();
   const isBlank = Boolean(tab && tab.url === 'about:blank');
   elements.newtabPage.hidden = !isBlank;
-  if (isBlank && !lastNewTabBlank) elements.newtabInput.focus();
+  if (isBlank && !lastNewTabBlank) {
+    renderNewTabTiles();
+    elements.newtabInput.focus();
+  }
   lastNewTabBlank = isBlank;
 }
 
@@ -958,10 +1056,27 @@ elements.newtabForm.addEventListener('submit', (event) => {
     elements.newtabInput.value = '';
   }
 });
-document.querySelectorAll('.newtab-tile').forEach((tile) => {
-  tile.addEventListener('click', () => {
-    if (tile.dataset.url && activeTab()) action('navigate', { id: state.activeId, url: tile.dataset.url });
-  });
+elements.newtabAddCancel.addEventListener('click', () => {
+  elements.newtabAddForm.hidden = true;
+});
+elements.newtabAddForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  let url = elements.newtabAddUrl.value.trim();
+  const name = elements.newtabAddName.value.trim();
+  if (!url) return;
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) url = `https://${url}`;
+  const next = [...(state.settings.customShortcuts || []), { name: name || url, url }];
+  const result = await action('update-settings', { customShortcuts: next });
+  if (!result) return;
+  state.settings = result;
+  const added = (result.customShortcuts || []).some((item) => item.url === url);
+  showToast(added ? 'Kısayol eklendi' : 'Geçerli bir adres girin (https://…)');
+  if (added) {
+    elements.newtabAddForm.hidden = true;
+    elements.newtabAddName.value = '';
+    elements.newtabAddUrl.value = '';
+    renderNewTabTiles();
+  }
 });
 
 function closeTabContextMenu() {
@@ -1213,6 +1328,7 @@ window.browserAPI.onEvent((event) => {
     state.settings = event.settings;
     applyTheme();
     applyVerticalTabs();
+    renderNewTabTiles();
     if (!elements.panel.hidden && panelMode === 'settings') renderPanel();
   }
 });
@@ -1233,9 +1349,10 @@ window.browserAPI.onPermissions((items) => {
 
 window.browserAPI.ready().then((initialState) => {
   state = { ...state, ...initialState };
-  if (!state.settings) state.settings = { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false };
+  if (!state.settings) state.settings = { searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false, customShortcuts: [] };
   applyTheme();
   applyVerticalTabs();
+  renderNewTabTiles();
   const panelState = readPanelState();
   if (panelState) {
     panelMode = panelState.mode;

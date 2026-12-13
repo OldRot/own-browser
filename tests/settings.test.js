@@ -10,11 +10,27 @@ const { normalizeInput } = require('../src/main/url-utils');
 
 test('normalizeSettings falls back to defaults for invalid values', () => {
   assert.deepEqual(normalizeSettings({ searchEngine: 'yahoo', theme: 'neon', homepage: 'evil', trackerBlocking: 'yes', httpsOnly: 1, tabSleepMinutes: 99 }),
-    { version: 1, searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false });
+    { version: 1, searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false, customShortcuts: [] });
   assert.deepEqual(normalizeSettings({ searchEngine: 'bing', theme: 'light', homepage: 'github', trackerBlocking: false, httpsOnly: true, tabSleepMinutes: 15 }),
-    { version: 1, searchEngine: 'bing', theme: 'light', homepage: 'github', trackerBlocking: false, httpsOnly: true, tabSleepMinutes: 15, verticalTabs: false });
+    { version: 1, searchEngine: 'bing', theme: 'light', homepage: 'github', trackerBlocking: false, httpsOnly: true, tabSleepMinutes: 15, verticalTabs: false, customShortcuts: [] });
   assert.deepEqual(normalizeSettings(null),
-    { version: 1, searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false });
+    { version: 1, searchEngine: 'google', theme: 'dark', homepage: 'google', trackerBlocking: true, httpsOnly: false, tabSleepMinutes: 0, verticalTabs: false, customShortcuts: [] });
+});
+
+test('normalizeCustomShortcuts filters invalid entries and caps at 12', () => {
+  const { normalizeCustomShortcuts } = require('../src/main/settings');
+  const out = normalizeCustomShortcuts([
+    { name: 'Geçerli', url: 'https://example.com/' },
+    { name: 'Kötü', url: 'javascript:alert(1)' },
+    { name: 'Kopya', url: 'https://example.com/' },
+    'çöp',
+    { name: '', url: 'https://bos.example.com/' }
+  ]);
+  assert.deepEqual(out, [
+    { name: 'Geçerli', url: 'https://example.com/' },
+    { name: 'https://bos.example.com/', url: 'https://bos.example.com/' }
+  ]);
+  assert.deepEqual(normalizeCustomShortcuts('nope'), []);
 });
 
 test('getHomeUrl returns preset homepages and falls back to Google', () => {
@@ -43,7 +59,7 @@ test('SettingsStore persists valid updates and ignores invalid ones', async () =
     await store.load();
     assert.equal(store.getSync().searchEngine, 'google');
     const updated = await store.update({ searchEngine: 'duckduckgo', theme: 'light', homepage: 'blank', httpsOnly: true, tabSleepMinutes: 15 });
-    assert.deepEqual(updated, { version: 1, searchEngine: 'duckduckgo', theme: 'light', homepage: 'blank', trackerBlocking: true, httpsOnly: true, tabSleepMinutes: 15, verticalTabs: false });
+    assert.deepEqual(updated, { version: 1, searchEngine: 'duckduckgo', theme: 'light', homepage: 'blank', trackerBlocking: true, httpsOnly: true, tabSleepMinutes: 15, verticalTabs: false, customShortcuts: [] });
     const reloaded = new SettingsStore(file);
     await reloaded.load();
     assert.equal(reloaded.getSearchTemplateSync(), 'https://html.duckduckgo.com/html/?q=');

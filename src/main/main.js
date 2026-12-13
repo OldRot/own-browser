@@ -226,7 +226,8 @@ function registerAppProtocol() {
     '.html': 'text/html; charset=utf-8',
     '.css': 'text/css; charset=utf-8',
     '.js': 'text/javascript; charset=utf-8',
-    '.png': 'image/png'
+    '.png': 'image/png',
+    '.jpg': 'image/jpeg'
   };
   // 'app' handler'ı yalnızca shell session'ında kayıtlıdır: web içerikli
   // sekmeler (defaultSession) bu protokole hiç erişemez (fetch dahil).
@@ -679,6 +680,10 @@ ipcMain.handle('browser:action', async (event, action, payload = {}) => {
       if (payload.verticalTabs !== undefined) {
         if (typeof payload.verticalTabs !== 'boolean') throw new Error('Geçersiz sekme konumu ayarı');
         patch.verticalTabs = payload.verticalTabs;
+      }
+      if (payload.customShortcuts !== undefined) {
+        if (!Array.isArray(payload.customShortcuts)) throw new Error('Geçersiz kısayol listesi');
+        patch.customShortcuts = payload.customShortcuts;
       }
       const result = await settings.update(patch);
       mainWindow?.webContents.send('browser:event', { type: 'settings:updated', settings: result });

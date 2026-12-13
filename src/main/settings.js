@@ -1,6 +1,7 @@
 'use strict';
 
 const { JsonStore } = require('./storage');
+const { isAllowedUrl, sanitizeTitle } = require('./url-utils');
 
 const SEARCH_ENGINES = {
   google: 'https://www.google.com/search?q=',
@@ -23,8 +24,24 @@ const DEFAULT_SETTINGS = {
   trackerBlocking: true,
   httpsOnly: false,
   tabSleepMinutes: 0,
-  verticalTabs: false
+  verticalTabs: false,
+  customShortcuts: []
 };
+
+function normalizeCustomShortcuts(value) {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const item of value) {
+    if (out.length >= 12) break;
+    if (!item || typeof item !== 'object') continue;
+    const url = typeof item.url === 'string' ? item.url.trim() : '';
+    if (!isAllowedUrl(url) || url === 'about:blank' || seen.has(url)) continue;
+    seen.add(url);
+    out.push({ name: sanitizeTitle(item.name) || url, url });
+  }
+  return out;
+}
 
 function isValidSearchEngine(value) {
   return typeof value === 'string' && Object.hasOwn(SEARCH_ENGINES, value);
@@ -60,7 +77,8 @@ function normalizeSettings(data) {
     trackerBlocking: data.trackerBlocking !== false,
     httpsOnly: data.httpsOnly === true,
     tabSleepMinutes: isValidTabSleepMinutes(data.tabSleepMinutes) ? data.tabSleepMinutes : DEFAULT_SETTINGS.tabSleepMinutes,
-    verticalTabs: data.verticalTabs === true
+    verticalTabs: data.verticalTabs === true,
+    customShortcuts: normalizeCustomShortcuts(data.customShortcuts)
   };
 }
 
@@ -105,7 +123,8 @@ class SettingsStore {
         ...(typeof patch.trackerBlocking === 'boolean' ? { trackerBlocking: patch.trackerBlocking } : {}),
         ...(typeof patch.httpsOnly === 'boolean' ? { httpsOnly: patch.httpsOnly } : {}),
         ...(isValidTabSleepMinutes(patch.tabSleepMinutes) ? { tabSleepMinutes: patch.tabSleepMinutes } : {}),
-        ...(typeof patch.verticalTabs === 'boolean' ? { verticalTabs: patch.verticalTabs } : {})
+        ...(typeof patch.verticalTabs === 'boolean' ? { verticalTabs: patch.verticalTabs } : {}),
+        ...(Array.isArray(patch.customShortcuts) ? { customShortcuts: patch.customShortcuts } : {})
       });
       await this.store.write(next);
       this.cache = next;
@@ -128,5 +147,6 @@ module.exports = {
   isValidSearchEngine,
   isValidTabSleepMinutes,
   isValidTheme,
+  normalizeCustomShortcuts,
   normalizeSettings
 };

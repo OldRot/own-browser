@@ -62,19 +62,18 @@
 
   <section id="newtab-page" class="newtab-page" hidden aria-label="Yeni sekme">
     <div class="newtab-inner">
-      <img class="newtab-logo" src="assets/logo.png" alt="" width="96" height="96" draggable="false" />
-      <h2>Yeni sekme</h2>
-      <form id="newtab-form" class="newtab-form">
-        <input id="newtab-input" type="text" autocomplete="off" spellcheck="false" aria-label="Ara veya adres yaz" placeholder="Ara veya adres yaz" />
+      <img class="newtab-logo" src="assets/logo.png" alt="" width="84" height="84" draggable="false" />
+      <form id="newtab-form" class="newtab-search">
+        <span class="newtab-search-icon" aria-hidden="true">🔍</span>
+        <input id="newtab-input" type="text" autocomplete="off" spellcheck="false" aria-label="Ara veya adres yaz" placeholder="Web'de ara" />
       </form>
-      <div class="newtab-tiles">
-        <button class="newtab-tile" data-url="https://www.google.com">Google</button>
-        <button class="newtab-tile" data-url="https://www.youtube.com">YouTube</button>
-        <button class="newtab-tile" data-url="https://github.com">GitHub</button>
-        <button class="newtab-tile" data-url="https://tr.wikipedia.org">Wikipedia</button>
-        <button class="newtab-tile" data-url="https://www.bbc.com/turkce">BBC Türkçe</button>
-        <button class="newtab-tile" data-url="https://tailless-fox-archive.onrender.com">Tailless Fox</button>
-      </div>
+      <div id="newtab-tiles" class="newtab-tiles"></div>
+      <form id="newtab-add-form" class="newtab-add-form" hidden>
+        <input id="newtab-add-name" type="text" maxlength="40" autocomplete="off" spellcheck="false" aria-label="Kısayol adı" placeholder="Ad (ör. MDN)" />
+        <input id="newtab-add-url" type="text" maxlength="500" autocomplete="off" spellcheck="false" aria-label="Kısayol adresi" placeholder="https://ornek.com" />
+        <button type="submit">Ekle</button>
+        <button type="button" id="newtab-add-cancel">Vazgeç</button>
+      </form>
     </div>
   </section>
 

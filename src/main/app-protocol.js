@@ -1,6 +1,6 @@
 'use strict';
 
-const ALLOWED_ASSETS = new Set(['index.html', 'styles.css', 'renderer.js', 'assets/logo.png']);
+const ALLOWED_ASSETS = new Set(['index.html', 'styles.css', 'renderer.js', 'assets/logo.png', 'assets/wallpaper.jpg']);
 
 function resolveRendererAsset(value) {
   let url;
