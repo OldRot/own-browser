@@ -56,6 +56,12 @@ npm run dist:installer
 
 Windows ikonu `build/icon.ico` olarak tutulur ve `python build/generate-icon.py` komutuyla yeniden üretilebilir.
 
+## Proje dokümantasyonu
+
+- [Mimari Harita](docs/ARCHITECTURE.md) — modül/süreç haritası, IPC sözleşmesi, güvenlik modeli, veri modeli ve test mimarisi
+- [Yol Haritası](docs/ROADMAP.md) — yayınlanmış sürümler, 0.6 aktif iş listesi ve sonraki fazlar
+- Sürüm planları: [`plan/`](plan) dizini
+
 ## Mimari ve güvenlik
 
 - `src/main/main.js`: Ana süreç, IPC, izinler, indirmeler ve sertifika akışı
