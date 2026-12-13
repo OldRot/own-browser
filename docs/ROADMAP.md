@@ -1,6 +1,6 @@
 # Own Browser — Yol Haritası
 
-> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.18.1
+> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.19.0
 > Mimari detaylar: [ARCHITECTURE.md](ARCHITECTURE.md) · Sürüm planları: [`plan/`](../plan)
 
 ## İlkeler
@@ -86,6 +86,7 @@ yeniden denenebilir bir hata deneyimi. Plan: `plan/feature-browser-errors-0.6.md
 ## Değişiklik Kayıtları
 
 - **2026-12-13 (0.18.0):** Ayarlar dört gruba toplandı (Genel/Görünüm/Gizlilik/Veriler, ipucu metinleriyle); varsayılan arka plan Minimal Tilki oldu (eski castle tercihi taşınır) ve sahne sis/ayla geliştirildi.
+- **2026-12-13 (0.19.0):** Kararlılık/performans turu — paralel açılış yüklemeleri, layout sınır önbelleği, sekme DOM imza koruması, panel listesi 100 kayıt sınırı, favicon 64KB sınırı, sekme spellcheck kapalı, main-process hata yakalama.
 - **2026-12-13 (0.17.2):** Performans — sekme arka plan kısıtlaması kapatıldı, disk önbelleği 256MB'a büyütüldü, GPU blokajı yoksayılıyor.
 - **2026-12-13 (0.17.1):** Yeni sekme karoları gerçek site favicon'larını kullanıyor (Google/YouTube/GitHub/Wikipedia/BBC; kaynak: sitelerin kendi favicon.ico dosyaları).
 - **2026-12-13 (0.17.0):** Arka planlar ikinci tur detaylandırıldı (iğne dokulu çamlar, taş dokusu, kanopi kümeleri, sis bantları, gren+vinyet) ve rüzgâr animasyonları eklendi (sallanan ön çamlar, uçan yapraklar, esinti modülasyonu).

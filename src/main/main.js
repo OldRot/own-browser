@@ -41,6 +41,13 @@ const transientPermissionAllows = new WeakMap();
 // (özellikle entegre ekran kartlarında donanım hızlandırmayı açık tutar).
 app.commandLine.appendSwitch('disk-cache-size', '268435456');
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
+// Kritik olmayan asenkron hatalar uygulamayı düşürmesin; kayıt altına alınsın.
+process.on('uncaughtException', (error) => {
+  console.error('[main] yakalanmamış hata:', error);
+});
+process.on('unhandledRejection', (reason) => {
+  console.error('[main] işlenmemiş promise reddi:', reason);
+});
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 
 protocol.registerSchemesAsPrivileged([
@@ -802,15 +809,20 @@ app.whenReady().then(async () => {
   history = new BrowserHistory(path.join(dataDirectory, 'history.json'));
   bookmarks = new BookmarkStore(path.join(dataDirectory, 'bookmarks.json'));
   permissions = new PermissionStore(path.join(dataDirectory, 'permissions.json'));
-  await permissions.load();
   settings = new SettingsStore(path.join(dataDirectory, 'settings.json'));
-  await settings.load();
   sessionStore = new JsonStore(path.join(dataDirectory, 'session.json'), {});
-  restoredSession = parseSession(await sessionStore.read());
   windowStateStore = new JsonStore(path.join(dataDirectory, 'window-state.json'), {});
-  savedWindowState = normalizeWindowState(await windowStateStore.read(), screen.getPrimaryDisplay().workArea);
   downloadsStore = new JsonStore(path.join(dataDirectory, 'downloads.json'), { items: [] });
-  const savedDownloads = await downloadsStore.read();
+  // Bağımsız dosyalar paralel yüklenir; pencere daha erken görünür.
+  const [savedDownloads] = await Promise.all([
+    downloadsStore.read(),
+    permissions.load(),
+    settings.load(),
+    sessionStore.read().then((data) => { restoredSession = parseSession(data); }),
+    windowStateStore.read().then((data) => {
+      savedWindowState = normalizeWindowState(data, screen.getPrimaryDisplay().workArea);
+    })
+  ]);
   downloadRegistry.restore(Array.isArray(savedDownloads.items) ? savedDownloads.items : []);
   shellSession = session.fromPartition('own-browser-shell');
   registerAppProtocol();

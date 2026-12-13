@@ -47,6 +47,7 @@ class TabManager {
         nodeIntegration: false,
         webSecurity: true,
         safeDialogs: true,
+        spellcheck: false,
         // Arka plandaki/örtülü pencerede zamanlayıcı ve render kısıtlaması
         // ağır sayfaların (YouTube vb.) yüklenmesini geciktiriyor.
         backgroundThrottling: false
@@ -242,7 +243,7 @@ class TabManager {
         } catch {
           continue;
         }
-        if (typeof dataUrl === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,/i.test(dataUrl) && dataUrl.length <= 256 * 1024) {
+        if (typeof dataUrl === 'string' && /^data:image\/(png|jpeg|webp|gif);base64,/i.test(dataUrl) && dataUrl.length <= 64 * 1024) {
           tab.favicon = dataUrl;
           send('tab:updated', this.publicTab(tab));
           break;
@@ -675,6 +676,10 @@ class TabManager {
     const hasSplit = Boolean(partner && partner.id !== this.activeId);
     const leftWidth = hasSplit ? Math.floor(totalWidth / 2) : totalWidth;
     for (const tab of this.tabs.values()) {
+      // Gizli sekmelerin sınırları güncellenmez (etkinleşince layout tazeler);
+      // değişmeyen sınırlar için native çağrı da atlanır.
+      const isVisibleTab = !this.tabsSuppressed && (tab.id === this.activeId || tab.id === this.splitPartnerId);
+      if (!isVisibleTab) continue;
       let x = insetX;
       let viewWidth = totalWidth;
       if (hasSplit && tab.id === this.activeId) {
@@ -683,7 +688,13 @@ class TabManager {
         x = insetX + leftWidth + 1;
         viewWidth = Math.max(0, totalWidth - leftWidth - 1);
       }
-      tab.view.setBounds({ x, y: this.contentTop, width: viewWidth, height: Math.max(0, height - this.contentTop) });
+      const bounds = { x, y: this.contentTop, width: viewWidth, height: Math.max(0, height - this.contentTop) };
+      const prev = tab._lastBounds;
+      if (prev && prev.x === bounds.x && prev.y === bounds.y && prev.width === bounds.width && prev.height === bounds.height) {
+        continue;
+      }
+      tab._lastBounds = bounds;
+      tab.view.setBounds(bounds);
     }
   }
 

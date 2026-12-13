@@ -20,6 +20,7 @@ let state = {
 let panelMode = 'bookmarks';
 let panelTrigger = null;
 let pendingTabFocus = null;
+let lastTabsSignature = null;
 let lastActiveId = null;
 let lastNewTabBlank = false;
 let clearDataArmed = false;
@@ -81,6 +82,9 @@ function showToast(message) {
 }
 
 function renderTabs() {
+  const signature = JSON.stringify([state.activeId, state.tabs]);
+  if (signature === lastTabsSignature) return;
+  lastTabsSignature = signature;
   const focusedTabId = elements.tabs.contains(document.activeElement)
     ? document.activeElement.closest?.('[data-tab-id]')?.dataset.tabId ?? document.activeElement.dataset?.tabId ?? null
     : null;
@@ -738,7 +742,7 @@ function renderPanelContent() {
     return;
   }
 
-  for (const item of items) {
+  for (const item of items.slice(0, 100)) {
     const row = document.createElement('div');
     row.className = 'panel-item';
     row.setAttribute('role', 'button');
@@ -788,6 +792,13 @@ function renderPanelContent() {
       openLibraryItem();
     });
     elements.panelList.append(row);
+  }
+  if (items.length > 100) {
+    const more = document.createElement('div');
+    more.className = 'panel-item-url';
+    more.style.textAlign = 'center';
+    more.textContent = `… ve ${items.length - 100} kayıt daha`;
+    elements.panelList.append(more);
   }
 }
 

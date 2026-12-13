@@ -49,7 +49,7 @@ class FakeWebContentsView {
   }
 
   setVisible(visible) { this.visible = visible; }
-  setBounds(bounds) { this.bounds = bounds; }
+  setBounds(bounds) { this.bounds = bounds; this.boundsCalls = (this.boundsCalls || 0) + 1; }
 }
 
 try {
@@ -581,6 +581,23 @@ test('TabManager hides blank tab views so the new-tab page stays visible', () =>
   assert.equal(blankInternal.view.visible, true);
   trigger(blankInternal, 'did-navigate', {}, 'about:blank');
   assert.equal(blankInternal.view.visible, false);
+});
+
+test('TabManager layout skips unchanged bounds and hidden tabs', () => {
+  const { manager } = makeManager();
+  const a = manager.create({ url: 'https://a.example.com/' });
+  const b = manager.create({ url: 'https://b.example.com/' });
+  const aInternal = manager.get(a.id);
+  const bInternal = manager.get(b.id);
+  const aCalls = aInternal.view.boundsCalls || 0;
+  const bCalls = bInternal.view.boundsCalls || 0;
+  manager.layout();
+  manager.layout();
+  assert.equal(aInternal.view.boundsCalls || 0, aCalls); // gizli sekme atlanır
+  assert.equal(bInternal.view.boundsCalls || 0, bCalls); // değişmeyen sınır atlanır
+  manager.setPanelOpen(true);
+  assert.equal(bInternal.view.bounds.width, 586);
+  assert.ok((bInternal.view.boundsCalls || 0) > bCalls);
 });
 
 test('TabManager checkSleepingTabs sleeps idle unpinned tabs when enabled', () => {
