@@ -657,7 +657,7 @@ SCENES = [
 
 def main():
     for name, fn in SCENES:
-        img = add_grain_vignette(fn(), seed=hash(name) % 997, grain_alpha=8 if name == "minimal-fox" else 13)
+        img = add_grain_vignette(fn(), seed=sum(ord(c) for c in name) % 997, grain_alpha=8 if name == "minimal-fox" else 13)
         out = OUT_DIR / f"{name}.jpg"
         img.convert("RGB").save(out, quality=82, optimize=True, progressive=True)
         print(f"{name}: {out.stat().st_size} bayt")
