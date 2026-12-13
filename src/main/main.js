@@ -37,6 +37,10 @@ let savedWindowState = null;
 let quitFlushStarted = false;
 const downloadRegistry = new DownloadRegistry();
 const transientPermissionAllows = new WeakMap();
+// Performans: daha büyük HTTP disk önbelleği + GPU blokajını yoksayma
+// (özellikle entegre ekran kartlarında donanım hızlandırmayı açık tutar).
+app.commandLine.appendSwitch('disk-cache-size', '268435456');
+app.commandLine.appendSwitch('ignore-gpu-blocklist');
 const hasSingleInstanceLock = app.requestSingleInstanceLock();
 
 protocol.registerSchemesAsPrivileged([

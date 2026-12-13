@@ -86,6 +86,7 @@ yeniden denenebilir bir hata deneyimi. Plan: `plan/feature-browser-errors-0.6.md
 ## Değişiklik Kayıtları
 
 - **2026-12-13 (0.18.0):** Ayarlar dört gruba toplandı (Genel/Görünüm/Gizlilik/Veriler, ipucu metinleriyle); varsayılan arka plan Minimal Tilki oldu (eski castle tercihi taşınır) ve sahne sis/ayla geliştirildi.
+- **2026-12-13 (0.17.2):** Performans — sekme arka plan kısıtlaması kapatıldı, disk önbelleği 256MB'a büyütüldü, GPU blokajı yoksayılıyor.
 - **2026-12-13 (0.17.1):** Yeni sekme karoları gerçek site favicon'larını kullanıyor (Google/YouTube/GitHub/Wikipedia/BBC; kaynak: sitelerin kendi favicon.ico dosyaları).
 - **2026-12-13 (0.17.0):** Arka planlar ikinci tur detaylandırıldı (iğne dokulu çamlar, taş dokusu, kanopi kümeleri, sis bantları, gren+vinyet) ve rüzgâr animasyonları eklendi (sallanan ön çamlar, uçan yapraklar, esinti modülasyonu).
 - **2026-12-13 (0.16.0):** Arka planlar detaylandırıldı ve canlandırıldı — temaya özgü canvas animasyonları (korlar, kar, yapraklar, ateş böcekleri, aurora, akan yıldızlar, deniz feneri hüzmesi, atom elektronları); ayarlanabilir, reduced-motion uyumlu.

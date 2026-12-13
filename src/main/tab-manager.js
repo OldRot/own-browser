@@ -46,7 +46,10 @@ class TabManager {
         contextIsolation: true,
         nodeIntegration: false,
         webSecurity: true,
-        safeDialogs: true
+        safeDialogs: true,
+        // Arka plandaki/örtülü pencerede zamanlayıcı ve render kısıtlaması
+        // ağır sayfaların (YouTube vb.) yüklenmesini geciktiriyor.
+        backgroundThrottling: false
       }
     });
   }
