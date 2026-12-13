@@ -1,6 +1,6 @@
 {
   "name": "own-browser",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "private": true,
   "description": "Chromium tabanlı, güvenli ve odaklı masaüstü tarayıcı",
   "author": "Own Browser Team",
@@ -16,7 +16,8 @@
     "verify:packaged": "node tests/smoke-packaged.js",
     "verify:ui": "node tests/ui-audit.js",
     "dist": "electron-builder --dir",
-    "dist:installer": "electron-builder"
+    "dist:installer": "electron-builder",
+    "dist:msix": "electron-builder --win appx"
   },
   "devDependencies": {
     "@electron/fuses": "^1.8.0",
@@ -62,6 +63,13 @@
     "win": {
       "target": "nsis",
       "icon": "build/icon.ico"
+    },
+    "appx": {
+      "applicationId": "OwnBrowser",
+      "identityName": "OldRot.OwnBrowser",
+      "publisherDisplayName": "OldRot",
+      "displayName": "Own Browser",
+      "backgroundColor": "#111111"
     },
     "nsis": {
       "oneClick": false,

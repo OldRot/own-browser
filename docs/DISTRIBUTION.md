@@ -18,6 +18,14 @@ ve otomatik güncellemeye.
    yalnızca paketli Windows sürümlerinde etkin, geliştirme
    çalıştırmalarında kapalı.
 
+## Ücretsiz İmzalama (Microsoft Store)
+
+Sertifika satın almadan imzalamanın yolu Store: `npm run dist:msix` ile
+imzasız `.appx` paketi üretilir, Microsoft Store paketi kendi
+sertifikasıyla yeniden imzalar. Partner Center kaydı adımları ve gönderim
+akışı [FREE_SIGNING](FREE_SIGNING.md) belgesindedir; CI hattı
+`.github/workflows/store-msix.yml` içindedir.
+
 ## Kod İmzalama (Sertifika Gelince)
 
 Şu an derlemeler **imzasızdır**; Windows SmartScreen ilk açılışta
