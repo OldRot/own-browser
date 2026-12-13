@@ -110,8 +110,8 @@ test('normalizeInput turns plain text into a search query', () => {
 
 test('normalizeInput treats single words as searches, not hostnames', () => {
   assert.equal(normalizeInput('youtube'), 'https://www.google.com/search?q=youtube');
-  assert.equal(normalizeInput('localhost:3000/dev'), 'https://localhost:3000/dev');
-  assert.equal(normalizeInput('127.0.0.1:8080/path'), 'https://127.0.0.1:8080/path');
+  assert.equal(normalizeInput('localhost:3000/dev'), 'http://localhost:3000/dev');
+  assert.equal(normalizeInput('127.0.0.1:8080/path'), 'http://127.0.0.1:8080/path');
   assert.equal(normalizeInput('sub.example.co.uk/path'), 'https://sub.example.co.uk/path');
 });
 
@@ -173,11 +173,11 @@ test('normalizeInput encodes Turkish search queries', () => {
 });
 
 test('normalizeInput keeps schemeless host:port working (no regression)', () => {
-  assert.equal(normalizeInput('localhost:3000'), 'https://localhost:3000/');
+  assert.equal(normalizeInput('localhost:3000'), 'http://localhost:3000/');
   assert.equal(normalizeInput('example.com:8080/path?x=1'), 'https://example.com:8080/path?x=1');
-  assert.equal(normalizeInput('127.0.0.1:8080'), 'https://127.0.0.1:8080/');
-  assert.equal(normalizeInput('[::1]:3000'), 'https://[::1]:3000/');
-  assert.equal(normalizeInput('[::1]'), 'https://[::1]/');
+  assert.equal(normalizeInput('127.0.0.1:8080'), 'http://127.0.0.1:8080/');
+  assert.equal(normalizeInput('[::1]:3000'), 'http://[::1]:3000/');
+  assert.equal(normalizeInput('[::1]'), 'http://[::1]/');
   assert.equal(looksLikeUrl('[::1]:3000'), true);
   assert.equal(looksLikeUrl('example.com:abc'), false);
 });
@@ -218,7 +218,8 @@ test('normalizeInput treats invalid-port host:port attempts as searches, not sch
 
 test('normalizeInput treats protocol-relative input as schemeless host', () => {
   assert.equal(normalizeInput('//example.com/path'), 'https://example.com/path');
-  assert.equal(normalizeInput('//localhost:3000'), 'https://localhost:3000/');
+  assert.equal(normalizeInput('//localhost:3000'), 'http://localhost:3000/');
+  assert.equal(normalizeInput('//example.com/path'), 'https://example.com/path');
   assert.equal(normalizeInput('//youtube'), 'https://www.google.com/search?q=youtube');
   assert.equal(normalizeInput('//javascript:alert(1)'), 'https://www.google.com/search?q=javascript%3Aalert(1)');
 });

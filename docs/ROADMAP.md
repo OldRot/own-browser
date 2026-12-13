@@ -1,6 +1,6 @@
 # Own Browser — Yol Haritası
 
-> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.8.0
+> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.8.1
 > Mimari detaylar: [ARCHITECTURE.md](ARCHITECTURE.md) · Sürüm planları: [`plan/`](../plan)
 
 ## İlkeler
@@ -85,6 +85,9 @@ yeniden denenebilir bir hata deneyimi. Plan: `plan/feature-browser-errors-0.6.md
 
 ## Değişiklik Kayıtları
 
+- **2026-12-13 (0.8.1):** Çoklu-site probu bulguları — `app://` protokolü shell'e özel session'a
+  taşındı (web içeriği shell kaynağını fetch edemiyor; smoke regresyonu eklendi); şemasız
+  `localhost`/`*.localhost`/IP girdileri artık https yerine http ile açılıyor.
 - **2026-12-13 (0.8.0):** Beş ajanlı denetim turu — transient izinlerin kalıcı "engelle" kararını
   ezmesi kapatıldı; tek-etiketli host'lar adres çubuğunda ve oturumda eleniyor; çökmüş sekmede
   reload view yeniliyor; session/indirme kayıtları `before-quit`'te flush ediliyor; renderer'da

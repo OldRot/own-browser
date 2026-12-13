@@ -1,6 +1,6 @@
 # Own Browser — Mimari Harita
 
-> **Durum:** Sürüm 0.8.0 — 0.6 hata sayfaları + find/zoom/oturum/ayarlar özellikleri, TAILLESS FOX arayüz teması ve çok-ajanlı denetim düzeltmeleri dahil (bkz. [Yol Haritası](ROADMAP.md))
+> **Durum:** Sürüm 0.8.1 — 0.6 hata sayfaları + find/zoom/oturum/ayarlar özellikleri, TAILLESS FOX arayüz teması, çok-ajanlı denetim ve session-izolasyon düzeltmeleri dahil (bkz. [Yol Haritası](ROADMAP.md))
 > **Son güncelleme:** 13 Aralık 2026
 > **Stack:** Electron 45 + Chromium, Node.js ≥ 22, saf CommonJS JavaScript (build adımı/framework yok)
 
@@ -145,6 +145,10 @@ Smoke-only (`OWN_BROWSER_SMOKE_TEST=1` iken): `smoke-crash-tab`, `smoke-crash-sh
 `resolveRendererAsset` yalnızca `index.html | styles.css | renderer.js` sunar;
 diğer her şey 404. Görüntülenen dosya adı allowlist'ten geçtiği için yol aşımı (traversal) mümkün değildir.
 Shell ayrıca `will-navigate == app://renderer/index.html` dışında her yere kilitlidir.
+**Session izolasyonu (0.8.1):** `app://` handler'ı yalnızca shell'in özel session'ında
+(`own-browser-shell` partition) kayıtlıdır; web sekmelerinin `defaultSession`'ında bu protokol
+handler'ı yoktur, bu yüzden web içeriği `fetch('app://...')` ile shell kaynağını okuyamaz.
+`own-error://` ise tersine yalnızca `defaultSession`'da kayıtlıdır.
 
 ### 6.2 Shell CSP (`index.html`)
 

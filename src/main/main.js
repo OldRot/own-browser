@@ -27,6 +27,7 @@ let downloadsStore;
 let restoredSession = null;
 let sessionWriter = null;
 let downloadsWriter = null;
+let shellSession = null;
 let quitFlushStarted = false;
 const downloadRegistry = new DownloadRegistry();
 const transientPermissionAllows = new WeakMap();
@@ -39,7 +40,7 @@ protocol.registerSchemesAsPrivileged([
       standard: true,
       secure: true,
       supportFetchAPI: true,
-      corsEnabled: true
+      corsEnabled: false
     }
   },
   {
@@ -208,7 +209,9 @@ function registerAppProtocol() {
     '.css': 'text/css; charset=utf-8',
     '.js': 'text/javascript; charset=utf-8'
   };
-  protocol.handle('app', async (request) => {
+  // 'app' handler'ı yalnızca shell session'ında kayıtlıdır: web içerikli
+  // sekmeler (defaultSession) bu protokole hiç erişemez (fetch dahil).
+  shellSession.protocol.handle('app', async (request) => {
     const fileName = resolveRendererAsset(request.url);
     if (!fileName) {
       return new Response('Not found', { status: 404, headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
@@ -220,7 +223,7 @@ function registerAppProtocol() {
       headers: { 'Content-Type': contentTypes[path.extname(fileName)] }
     });
   });
-  protocol.handle('own-error', async (request) => {
+  session.defaultSession.protocol.handle('own-error', async (request) => {
     const url = new URL(request.url);
     const target = url.searchParams.get('target') || '';
     const description = url.searchParams.get('description') || 'Sayfa yüklenemedi';
@@ -328,6 +331,7 @@ function createWindow() {
     backgroundColor: '#0a0a0a',
     show: false,
     webPreferences: {
+      session: shellSession,
       preload: path.join(__dirname, '..', 'preload', 'preload.js'),
       sandbox: true,
       contextIsolation: true,
@@ -553,6 +557,7 @@ app.whenReady().then(async () => {
   downloadsStore = new JsonStore(path.join(dataDirectory, 'downloads.json'), { items: [] });
   const savedDownloads = await downloadsStore.read();
   downloadRegistry.restore(Array.isArray(savedDownloads.items) ? savedDownloads.items : []);
+  shellSession = session.fromPartition('own-browser-shell');
   registerAppProtocol();
   configureSession();
   app.on('certificate-error', async (event, _webContents, url, error, _certificate, callback) => {

@@ -35,6 +35,22 @@ function safeDecode(value) {
   try { return decodeURIComponent(value); } catch { return value; }
 }
 
+// Şemasız girdide localhost/IP'e varsayılan şema http'dir (Chrome omnibox
+// davranışıyla aynı): geliştirme sunucuları genelde düz HTTP çalışır ve
+// https yükseltmesi SSL hatası üretir. Açık şema yazıldıysa dokunulmaz.
+function schemeForSchemeLessInput(input) {
+  let hostPart = input;
+  if (input.startsWith('[')) {
+    const end = input.indexOf(']');
+    hostPart = end >= 0 ? input.slice(0, end + 1) : input;
+  } else {
+    hostPart = input.split(/[/:?#]/)[0];
+  }
+  const host = bareHostname(hostPart);
+  const isIp = /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host) || host.includes(':');
+  return host === 'localhost' || host.endsWith('.localhost') || isIp ? 'http' : 'https';
+}
+
 function singleLabelQuery(parsed) {
   const path = parsed.pathname && parsed.pathname !== '/' ? safeDecode(parsed.pathname) : '';
   return `${bareHostname(parsed.hostname)}${path}${safeDecode(parsed.search)}${safeDecode(parsed.hash)}`;
@@ -55,7 +71,7 @@ function normalizeInput(value, searchEngineUrl = SEARCH_ENGINE) {
     const rest = input.slice(2);
     if (looksLikeUrl(rest)) {
       try {
-        return new URL(`https://${rest}`).toString();
+        return new URL(`${schemeForSchemeLessInput(rest)}://${rest}`).toString();
       } catch {
         return search(rest);
       }
@@ -91,7 +107,7 @@ function normalizeInput(value, searchEngineUrl = SEARCH_ENGINE) {
   // ("youtube" gibi) geçerli bir hostname olsa da arama olarak ele alınır.
   if (!looksLikeUrl(input)) return search();
   try {
-    return new URL(`https://${input}`).toString();
+    return new URL(`${schemeForSchemeLessInput(input)}://${input}`).toString();
   } catch {
     return search();
   }

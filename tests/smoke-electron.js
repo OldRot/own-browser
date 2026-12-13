@@ -215,6 +215,8 @@ async function main() {
     assert.ok(webTabId, 'Web sekmesi oluşturulamadı');
     const web = await waitForWebTarget(webUrl);
     assert.equal(await evaluate(web, 'typeof window.browserAPI'), 'undefined', 'Web içeriği preload API sızdırmamalı');
+    const appFetchResult = await evaluate(web, "fetch('app://renderer/renderer.js').then(async (r) => 'ok:' + r.status + ':' + (await r.text()).length).catch(() => 'blocked')", 10000).catch(() => 'blocked');
+    assert.equal(appFetchResult, 'blocked', 'Web içeriği app:// shell kaynağını okuyamamalı');
     // Hedef, sayfa DOM'u kurulmadan listeye girebilir; tıklanabilir öğeyi bekle.
     await waitForValue(web, "document.getElementById('download') !== null", (value) => value === true, { label: 'download öğesi DOMda olmalı' });
     await evaluate(web, "document.getElementById('download').click()");
