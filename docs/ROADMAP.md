@@ -1,6 +1,6 @@
 # Own Browser — Yol Haritası
 
-> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.8.4
+> **Son güncelleme:** 13 Aralık 2026 · **Şu anki sürüm:** 0.8.5
 > Mimari detaylar: [ARCHITECTURE.md](ARCHITECTURE.md) · Sürüm planları: [`plan/`](../plan)
 
 ## İlkeler
@@ -85,6 +85,9 @@ yeniden denenebilir bir hata deneyimi. Plan: `plan/feature-browser-errors-0.6.md
 
 ## Değişiklik Kayıtları
 
+- **2026-12-13 (0.8.5):** Araç çubuğu taşma düzeltmesi — pencere, birincil ekranın çalışma alanına
+  kıstırılıyor (1440 DIP, %125 ölçekte sağ düğmeleri ekran dışına itiyordu); toolbar düğmeleri
+  flex-shrink dışında tutulup adres çubuğu daralmaya zorlandı.
 - **2026-12-13 (0.8.4):** Logo kuyruksuz sürümle değiştirildi (`build/tailless-fox-logo.png` ana kopya; ikon ve arayüz assets'i yenilendi).
 - **2026-12-13 (0.8.3):** Titlebar sadeleştirildi — logo ve OWN BROWSER yazısı kaldı.
 - **2026-12-13 (0.8.2):** Gerçek TAILLESS FOX logosu (`build/tailless-fox-logo-v2.png`) ikon ve

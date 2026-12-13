@@ -1,6 +1,6 @@
 # Own Browser — Mimari Harita
 
-> **Durum:** Sürüm 0.8.4 — 0.6 hata sayfaları + find/zoom/oturum/ayarlar özellikleri, TAILLESS FOX arayüz teması ve gerçek (kuyruksuz) logosu, çok-ajanlı denetim ve session-izolasyon düzeltmeleri dahil (bkz. [Yol Haritası](ROADMAP.md))
+> **Durum:** Sürüm 0.8.5 — 0.6 hata sayfaları + find/zoom/oturum/ayarlar özellikleri, TAILLESS FOX arayüz teması ve gerçek (kuyruksuz) logosu, çok-ajanlı denetim ve session-izolasyon düzeltmeleri dahil (bkz. [Yol Haritası](ROADMAP.md))
 > **Son güncelleme:** 13 Aralık 2026
 > **Stack:** Electron 45 + Chromium, Node.js ≥ 22, saf CommonJS JavaScript (build adımı/framework yok)
 
@@ -16,7 +16,7 @@ Bu doküman kodun "neden böyle" sorusunu ve modüllerin birbirine bağımlılı
 |---|---|---|
 | Kabuk | Electron (`WebContentsView`) | Gerçek Chromium motoru; sekme başına ayrı view ile izolasyon |
 | Dil / modül sistemi | CommonJS, derleme adımı yok | `npm start` = `electron .`; gecikme ve araç zinciri yükü yok |
-| Pencere | Frameless, özel titlebar (1440×900, min 900×600) | Sekme çubuğu + araç çubuğu kendi UI'ında; içerik alanı `CONTENT_TOP = 128` px altında |
+| Pencere | Frameless, özel titlebar (1440×900; birincil ekran çalışma alanına kıstırılır, min 900×600) | Sekme çubuğu + araç çubuğu kendi UI'ında; içerik alanı `CONTENT_TOP = 128` px altında; kıstırma, ölçekli ekranlarda sağ düğmelerinin taşmasını önler |
 | Shell sunumu | Özel `app://renderer/` protokolü (dosya yolu değil) | Allowlist'li statik varlık sunumu; `file://` ayrıcalığı yok |
 | Kalıcı veri | Atomik JSON dosyaları (`userData`) | SQLite bağımlılığı yok; boyutlar küçük (geçmiş ≤ 1000 kayıt) |
 | Arama motoru | Google (sabit) | Kapsam dışı: ayarlanabilir motor 0.8 yol haritasında |

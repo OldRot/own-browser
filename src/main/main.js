@@ -3,7 +3,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { app, BrowserWindow, ipcMain, protocol, session, shell, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, protocol, session, shell, dialog, screen } = require('electron');
 const { TabManager } = require('./tab-manager');
 const { BrowserHistory, BookmarkStore, DebouncedWriter, JsonStore } = require('./storage');
 const { SettingsStore, isValidSearchEngine, isValidTheme } = require('./settings');
@@ -331,11 +331,17 @@ function configureSession() {
 }
 
 function createWindow() {
+  // Pencereyi ekran calisma alanina sigdir: 1440 DIP, olcekli (orn. %125)
+  // veya kucuk ekranlarda sag kenardan tasip arac cubugu dugmelerini
+  // ekran disina itiyordu (tiklanamazlik raporunun kok nedeni).
+  const workArea = screen.getPrimaryDisplay().workAreaSize;
+  const width = Math.min(1440, workArea.width);
+  const height = Math.min(900, workArea.height);
   mainWindow = new BrowserWindow({
-    width: 1440,
-    height: 900,
-    minWidth: 900,
-    minHeight: 600,
+    width,
+    height,
+    minWidth: Math.min(900, width),
+    minHeight: Math.min(600, height),
     frame: false,
     backgroundColor: '#0a0a0a',
     show: false,
